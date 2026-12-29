@@ -13,6 +13,7 @@ defmodule Mutatio.Config do
   defstruct paths: ["lib"],
             ignore: [],
             test_paths: ["test"],
+            ignore_log_calls: [Logger],
             test_helper: nil,
             max_unhealthy_share: 0.25,
             mutators: [:core],
@@ -138,6 +139,7 @@ defmodule Mutatio.Config do
       paths: is_list(config.paths),
       ignore: is_list(config.ignore),
       test_paths: is_list(config.test_paths),
+      ignore_log_calls: log_calls?(config.ignore_log_calls),
       test_helper: config.test_helper == nil or is_binary(config.test_helper),
       max_unhealthy_share: share?(config.max_unhealthy_share),
       exclude_tags: is_list(config.exclude_tags),
@@ -152,6 +154,13 @@ defmodule Mutatio.Config do
 
   defp validated(nil, config), do: {:ok, config}
   defp validated({key, false}, _config), do: {:error, {:invalid_config, key}}
+
+  defp log_calls?(entries) when is_list(entries), do: Enum.all?(entries, &log_call?/1)
+  defp log_calls?(_entries), do: false
+
+  defp log_call?(module) when is_atom(module), do: not is_nil(module)
+  defp log_call?({module, name}), do: is_atom(module) and is_atom(name)
+  defp log_call?(_entry), do: false
 
   defp share?(value), do: is_number(value) and value >= 0 and value <= 1
 

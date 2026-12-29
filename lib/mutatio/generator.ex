@@ -26,7 +26,8 @@ defmodule Mutatio.Generator do
       file: file,
       seed: Keyword.get(opts, :seed, 0),
       tables: Keyword.get(opts, :literal_tables, :sample),
-      mutators: opts |> Keyword.get(:mutators, Mutators.core()) |> by_position()
+      mutators: opts |> Keyword.get(:mutators, Mutators.core()) |> by_position(),
+      log_calls: Keyword.get(opts, :ignore_log_calls, [Logger])
     }
   end
 
@@ -72,7 +73,7 @@ defmodule Mutatio.Generator do
 
   defp attribute_unit(spans, attribute, module, settings) do
     attribute.value
-    |> Walker.sites(attribute.path, :table, {attribute.line, attribute.line})
+    |> Walker.sites(attribute.path, :table, {attribute.line, attribute.line}, settings.log_calls)
     |> Sampler.sample(settings.tables, settings.seed)
     |> Enum.map(&Map.put(&1, :spans, spans))
     |> mutants(
@@ -136,9 +137,9 @@ defmodule Mutatio.Generator do
 
   defp reachable(site, _reach, _outer), do: site
 
-  defp clause_sites(clause, %{mutators: mutators}) do
-    head_sites(clause) ++
-      Walker.sites(clause.body, clause.body_path, :expr, clause.span) ++
+  defp clause_sites(clause, %{mutators: mutators} = settings) do
+    head_sites(clause, settings) ++
+      Walker.sites(clause.body, clause.body_path, :expr, clause.span, settings.log_calls) ++
       body_sites(clause, Map.has_key?(mutators, :body))
   end
 
@@ -156,7 +157,7 @@ defmodule Mutatio.Generator do
     ]
   end
 
-  defp head_sites(%{head: {:when, _meta, [_head, guard]} = head} = clause) do
+  defp head_sites(%{head: {:when, _meta, [_head, guard]} = head} = clause, settings) do
     [
       %{
         node: head,
@@ -167,11 +168,11 @@ defmodule Mutatio.Generator do
       }
     ] ++
       (guard
-       |> Walker.sites(clause.path ++ [0, 1], :guard, clause.span)
+       |> Walker.sites(clause.path ++ [0, 1], :guard, clause.span, settings.log_calls)
        |> Enum.map(&Map.put(&1, :reach, true)))
   end
 
-  defp head_sites(_clause), do: []
+  defp head_sites(_clause, _settings), do: []
 
   defp mutants(sites, unit, settings) do
     Enum.flat_map(sites, fn site ->
@@ -184,10 +185,25 @@ defmodule Mutatio.Generator do
   defp site_mutants(plain, site, mutators, unit, settings) do
     for {id, mutator} <- mutators,
         %Mutation{} = mutation <- mutator.mutate(plain, context(site.position, unit, settings)),
-        not AST.same?(plain, mutation.ast) do
+        not AST.same?(plain, mutation.ast),
+        not deletes_log_call?(id, mutation, plain, settings.log_calls) do
       mutant(unit, site, plain, {id, mutation}, [{site.path, mutation.ast}], settings)
     end
   end
+
+  # Deleting a log statement only removes logging, so it follows the log call setting.
+  defp deletes_log_call?(
+         "statement_deletion",
+         %Mutation{variant: "statement_" <> index},
+         {:__block__, _meta, statements},
+         log_calls
+       ) do
+    statements
+    |> Enum.at(String.to_integer(index))
+    |> Walker.log_call?(log_calls)
+  end
+
+  defp deletes_log_call?(_id, _mutation, _plain, _log_calls), do: false
 
   defp context(position, unit, settings) do
     unit

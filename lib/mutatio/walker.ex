@@ -21,10 +21,38 @@ defmodule Mutatio.Walker do
         }
 
   @doc "Lists mutation sites inside an encoded expression."
-  @spec sites(Macro.t(), AST.path(), atom(), span()) :: [site()]
-  def sites(node, path, position, {first, _last} = span) do
-    walk(node, %{path: path, position: position, line: first, span: span})
+  @spec sites(Macro.t(), AST.path(), atom(), span(), [atom() | {atom(), atom()}]) :: [site()]
+  def sites(node, path, position, {first, _last} = span, log_calls \\ []) do
+    walk(node, %{path: path, position: position, line: first, span: span, log_calls: log_calls})
   end
+
+  @doc "Whether a statement is a call to one of the ignored log modules or functions."
+  @spec log_call?(Macro.t(), [atom() | {atom(), atom()}]) :: boolean()
+  def log_call?({:|>, _meta, [_input, stage]}, log_calls), do: log_call?(stage, log_calls)
+
+  def log_call?({{:., _dot, [receiver, name]}, _meta, args}, log_calls) when is_list(args) do
+    receiver
+    |> module_name()
+    |> ignored_call?(name, log_calls)
+  end
+
+  def log_call?(_node, _log_calls), do: false
+
+  defp module_name({:__aliases__, _meta, parts}) do
+    parts |> Enum.all?(&is_atom/1) |> concat_module(parts)
+  end
+
+  defp module_name({:__lit__, _meta, [module]}) when is_atom(module), do: module
+  defp module_name(module) when is_atom(module), do: module
+  defp module_name(_receiver), do: nil
+
+  defp concat_module(true, parts), do: Module.concat(parts)
+  defp concat_module(false, _parts), do: nil
+
+  defp ignored_call?(nil, _name, _log_calls), do: false
+
+  defp ignored_call?(module, name, log_calls),
+    do: module in log_calls or {module, name} in log_calls
 
   defp site(node, ctx), do: Map.put(ctx, :node, node)
 
@@ -43,6 +71,16 @@ defmodule Mutatio.Walker do
   defp walk(node, ctx), do: visit(node, at(ctx, node))
 
   defp visit({:__lit__, _meta, _args} = node, ctx), do: [site(node, ctx)]
+
+  defp visit({:|>, _meta, [_input, _stage]} = node, %{log_calls: log_calls} = ctx) do
+    node |> log_call?(log_calls) |> skip_log(node, ctx, &pipe_sites/2)
+  end
+
+  defp visit({{:., _dot, [_receiver, _name]}, _meta, args} = node, %{log_calls: log_calls} = ctx)
+       when is_list(args) do
+    node |> log_call?(log_calls) |> skip_log(node, ctx, &remote_call_sites/2)
+  end
+
   defp visit({form, _meta, _args}, _ctx) when form in @ignored or form in @opaque_guards, do: []
   defp visit({_name, _meta, context}, _ctx) when is_atom(context), do: []
 
@@ -70,9 +108,7 @@ defmodule Mutatio.Walker do
     [site(node, ctx) | pair_sites(fields, ctx, :both)]
   end
 
-  defp visit({:|>, _meta, [input, stage]} = node, ctx) do
-    [site(node, ctx)] ++ child(input, ctx, 0) ++ child(stage, as(ctx, :piped), 1)
-  end
+  defp visit({:|>, _meta, _args} = node, ctx), do: pipe_sites(node, ctx)
 
   defp visit({:&, _meta, [{:/, _m, _capture}]}, _ctx), do: []
   defp visit({:&, _meta, [index]}, _ctx) when is_integer(index), do: []
@@ -144,11 +180,8 @@ defmodule Mutatio.Walker do
     form |> AST.special_form?() |> call_sites(node, args, ctx)
   end
 
-  defp visit({{:., meta, [receiver, _name]}, _meta2, args} = node, ctx) when is_list(args) do
-    meta
-    |> Keyword.get(:no_parens, false)
-    |> remote_sites(receiver, node, args, ctx)
-  end
+  defp visit({{:., _dot, [_receiver, _name]}, _meta, args} = node, ctx) when is_list(args),
+    do: remote_call_sites(node, ctx)
 
   defp visit({{:., _dot, [_callee]}, _meta, args}, ctx) when is_list(args) do
     each(args, inner(ctx))
@@ -166,6 +199,20 @@ defmodule Mutatio.Walker do
     do: [site(literal, ctx)]
 
   defp visit(_other, _ctx), do: []
+
+  defp skip_log(true, _node, _ctx, _visit), do: []
+  defp skip_log(false, node, ctx, visit), do: visit.(node, ctx)
+
+  defp pipe_sites({:|>, _meta, [input, stage]} = node, ctx) do
+    [site(node, ctx)] ++
+      child(input, ctx, 0) ++ child(stage, as(ctx, :piped), 1)
+  end
+
+  defp remote_call_sites({{:., meta, [receiver, _name]}, _meta2, args} = node, ctx) do
+    meta
+    |> Keyword.get(:no_parens, false)
+    |> remote_sites(receiver, node, args, ctx)
+  end
 
   defp inner(%{position: :piped} = ctx), do: as(ctx, :expr)
   defp inner(ctx), do: ctx

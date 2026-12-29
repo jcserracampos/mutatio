@@ -116,7 +116,8 @@ defmodule Mutatio do
     |> Generator.generate(file,
       mutators: config.mutators,
       seed: config.seed,
-      literal_tables: config.literal_tables
+      literal_tables: config.literal_tables,
+      ignore_log_calls: config.ignore_log_calls
     )
     |> collected(acc)
   end
