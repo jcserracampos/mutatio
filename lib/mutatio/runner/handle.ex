@@ -91,9 +91,9 @@ defmodule Mutatio.Runner.Handle do
   defp await_ready(handle, timeout), do: handle |> await(deadline(timeout)) |> ready(handle)
 
   defp ready({:ok, {:ready, %{os_pid: pid}}}, handle), do: {:ok, %{handle | os_pid: pid}}
-  defp ready(other, handle), do: handle |> stop() |> boot_failed(other)
+  defp ready(other, handle), do: handle |> stop() |> boot_failed(other, handle.index)
 
-  defp boot_failed(:ok, reason), do: {:error, {:worker_boot_failed, reason}}
+  defp boot_failed(:ok, reason, index), do: {:error, {:worker_boot_failed, index, reason}}
 
   @doc "Sends a request and waits for the reply."
   @spec request(t(), term(), timeout()) :: {:ok, term()} | {:error, term()}

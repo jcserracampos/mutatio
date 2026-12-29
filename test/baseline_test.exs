@@ -104,7 +104,7 @@ defmodule Mutatio.BaselineTest do
       assert CLI.message(:no_passing_tests, "t") =~ "No test passed"
       assert CLI.message({:corrupt_cache, "d"}, "t") =~ "corrupt"
       assert CLI.message(:other, "t") == "t failed: :other"
-      assert CLI.message({:worker_boot_failed, {:error, {:exited, 1, "out"}}}, "t") =~ "out"
+      assert CLI.message({:worker_boot_failed, 1, {:error, {:exited, 1, "out"}}}, "t") =~ "out"
       assert CLI.message({:coverage_failed, {:exited, 1, "out"}}, "t") =~ "out"
     end
   end

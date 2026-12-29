@@ -121,6 +121,22 @@ more than `max_unhealthy_share` of the tests fail or are flaky on it. Set it to
 Steps placed before `test` in the project's `test` alias (for example creating
 a database) run when each worker boots.
 
+## Database connections
+
+Each worker is a separate VM that starts the application, so it opens its own
+database connections. Coverage runs in one more worker. Size the database so it
+accepts every worker at once:
+
+    max_connections >= (workers + 1) * connections per worker + reserved connections
+
+`connections per worker` is the sum of the pool sizes of every repository the
+application starts, including replicas, plus connections opened outside the
+pools, such as `Ecto.Adapters.SQL.Sandbox.unboxed_run/2`. With the PostgreSQL
+default of `max_connections = 100`, 8 workers and two repositories with pools of
+10 already exceed the limit. When a worker cannot boot because the database
+refuses or delays connections, the error names the worker and suggests reducing
+`workers` or raising `max_connections`.
+
 ## How verdicts are produced
 
 - A failure must happen twice to count as `killed`; otherwise it is `indeterminate`.

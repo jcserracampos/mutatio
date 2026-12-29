@@ -267,7 +267,7 @@ defmodule Mutatio.CoreTest do
       assert Run.message({:wrong_env, :dev}) =~ "MIX_ENV=test"
       assert Run.message(:no_passing_tests) =~ "No test passed"
       assert Run.message(:other) =~ ":other"
-      assert Run.message({:worker_boot_failed, {:error, {:exited, 1, "out"}}}) =~ "out"
+      assert Run.message({:worker_boot_failed, 1, {:error, {:exited, 1, "out"}}}) =~ "out"
       assert Run.message({:coverage_failed, {:exited, 1, "out"}}) =~ "out"
     end
   end

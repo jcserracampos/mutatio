@@ -140,9 +140,8 @@ defmodule Mix.Tasks.Mutatio.Run do
     "mutatio.run must run in the test environment (got #{env}). Use MIX_ENV=test mix mutatio.run or add \"mutatio.run\": :test to preferred_envs in mix.exs."
   end
 
-  def message({:worker_boot_failed, {:error, {:exited, status, output}}}) do
-    "A worker failed to boot (status #{status}):\n#{output}"
-  end
+  def message({:worker_boot_failed, _index, _reason} = reason),
+    do: Mutatio.CLI.message(reason, "mutatio.run")
 
   def message({:coverage_failed, {:exited, status, output}}) do
     "Coverage collection failed (status #{status}):\n#{output}"

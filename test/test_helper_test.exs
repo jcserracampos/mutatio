@@ -70,7 +70,7 @@ defmodule Mutatio.TestHelperTest do
     end
 
     test "refuses a configured helper that does not exist", %{root: root} do
-      assert {:error, {:worker_boot_failed, {:error, {:exited, _status, output}}}} =
+      assert {:error, {:worker_boot_failed, _index, {:error, {:exited, _status, output}}}} =
                Mutatio.run(["lib"], config(test_helper: "test/missing_helper.exs"), root: root)
 
       assert output =~ "test/missing_helper.exs"
