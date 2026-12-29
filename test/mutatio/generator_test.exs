@@ -105,6 +105,18 @@ defmodule Mutatio.GeneratorTest do
                Enum.filter(mutants, &match?({:attribute, _name}, &1.function))
     end
 
+    test "decodes literals nested in tuples and lists" do
+      assert {{:ok, [1, {:a, "b"}]}, []} |> decoded?("{ {:ok, [1, {:a, \"b\"}]}, []}")
+    end
+
+    test "guards are reached by tests of later clauses" do
+      assert [{2, 2}, {3, _last}] =
+               "defmodule A do\n  def f(x) when x > 0, do: x\n  def f(_x), do: 0\nend"
+               |> Generator.generate("a.ex", mutators: [Mutatio.Mutators.Guard])
+               |> elem(2)
+               |> Enum.flat_map(& &1.reach_spans)
+    end
+
     test "every mutant changes the source", %{generated: {:ok, source, mutants}} do
       assert Enum.all?(mutants, &(not AST.same?(Mutant.apply(&1, source.ast), source.ast)))
     end
@@ -160,6 +172,9 @@ defmodule Mutatio.GeneratorTest do
                Sampler.sample(Enum.to_list(1..50), [above: 10, size: 5], 7)
     end
   end
+
+  defp decoded?(expected, source),
+    do: source |> AST.parse("a.ex") |> elem(1) |> AST.plain() === expected
 
   defp ids(source) do
     source |> Generator.generate("a.ex") |> elem(2) |> Enum.map(& &1.id)

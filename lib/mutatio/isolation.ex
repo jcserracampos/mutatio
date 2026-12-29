@@ -32,5 +32,8 @@ defmodule Mutatio.Isolation do
 
   defp start(_pid), do: :ok
 
-  defp started({:ok, _pid}), do: :ok
+  defp started({:ok, pid}), do: pid |> Process.unlink() |> detached()
+  defp started({:error, {:already_started, _pid}}), do: :ok
+
+  defp detached(true), do: :ok
 end

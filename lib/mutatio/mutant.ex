@@ -18,6 +18,7 @@ defmodule Mutatio.Mutant do
     path: [],
     spans: [],
     fallback_spans: [],
+    reach_spans: [],
     edits: []
   ]
 
@@ -36,6 +37,7 @@ defmodule Mutatio.Mutant do
           path: [non_neg_integer()],
           spans: [span()],
           fallback_spans: [span()],
+          reach_spans: [span()],
           edits: [{[non_neg_integer()], Macro.t()}]
         }
 

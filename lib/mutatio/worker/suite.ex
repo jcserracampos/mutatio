@@ -36,7 +36,7 @@ defmodule Mutatio.Worker.Suite do
   defp load_modules(filters, test_paths) do
     test_paths
     |> Enum.flat_map(&Path.wildcard(Path.join(&1, "**/*_test.exs")))
-    |> Kernel.ParallelCompiler.require()
+    |> Kernel.ParallelCompiler.require(return_diagnostics: true)
     |> compiled()
     |> drain(filters)
   end

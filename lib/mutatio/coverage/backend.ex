@@ -3,8 +3,6 @@ defmodule Mutatio.Coverage.Backend do
 
   alias Mutatio.Beam
 
-  @compile {:no_warn_undefined, :cover}
-
   @type t :: :native | :cover
 
   @doc "Native JIT coverage on OTP 27 and newer, else `:cover`."
@@ -24,6 +22,8 @@ defmodule Mutatio.Coverage.Backend do
   defp chosen(true), do: :native
   defp chosen(false), do: :cover
 
+  defp cover_call(function, args), do: apply(:cover, function, args)
+
   defp code_call(function, args), do: apply(:code, function, args)
 
   @spec instrument(t(), [module()]) :: :ok
@@ -36,12 +36,12 @@ defmodule Mutatio.Coverage.Backend do
   def instrument(:cover, modules) do
     :tools
     |> Mix.ensure_application!()
-    |> then(fn :ok -> :cover.start() end)
+    |> then(fn :ok -> cover_call(:start, []) end)
     |> tap(fn _started -> Enum.each(modules, &cover!/1) end)
     |> ok()
   end
 
-  defp cover!(module), do: {:ok, ^module} = :cover.compile_beam(:code.which(module))
+  defp cover!(module), do: {:ok, ^module} = cover_call(:compile_beam, [:code.which(module)])
 
   defp ok(_value), do: :ok
 
@@ -72,7 +72,7 @@ defmodule Mutatio.Coverage.Backend do
 
   @spec reset(t(), [module()]) :: :ok
   def reset(:native, modules), do: Enum.each(modules, &code_call(:reset_coverage, [&1]))
-  def reset(:cover, modules), do: Enum.each(modules, &:cover.reset/1)
+  def reset(:cover, modules), do: Enum.each(modules, &cover_call(:reset, [&1]))
 
   defp take_module(backend, module) do
     backend
@@ -92,5 +92,5 @@ defmodule Mutatio.Coverage.Backend do
   defp read(:cover, module),
     do: module |> cover_calls() |> Enum.map(fn {{_m, line}, calls} -> {line, calls} end)
 
-  defp cover_calls(module), do: module |> :cover.analyse(:calls, :line) |> elem(1)
+  defp cover_calls(module), do: cover_call(:analyse, [module, :calls, :line]) |> elem(1)
 end

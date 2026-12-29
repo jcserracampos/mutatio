@@ -16,6 +16,8 @@ defmodule Mutatio.AST do
     Code.string_to_quoted(source, file: file, emit_warnings: false, literal_encoder: &encode/2)
   end
 
+  defp encode({_left, _right} = pair, _meta), do: {:ok, pair}
+  defp encode(list, _meta) when is_list(list), do: {:ok, list}
   defp encode(literal, meta), do: {:ok, {:__lit__, meta, [literal]}}
 
   @doc "Turns encoded literals back into plain literals."
@@ -41,10 +43,19 @@ defmodule Mutatio.AST do
   def render(ast), do: ast |> plain() |> Macro.to_string()
 
   @spec line(Macro.t()) :: pos_integer() | nil
-  def line({_form, meta, args}) when is_list(meta), do: Keyword.get(meta, :line) || line(args)
+  def line({form, meta, args})
+      when (is_atom(form) or tuple_size(form) == 3) and is_list(meta) and
+             (is_list(args) or is_atom(args)) do
+    meta |> line_meta() |> Kernel.||(line(args))
+  end
+
   def line({left, right}), do: line(left) || line(right)
   def line(list) when is_list(list), do: Enum.find_value(list, &line/1)
   def line(_other), do: nil
+
+  defp line_meta(meta), do: meta |> List.keyfind(:line, 0) |> line_value()
+  defp line_value({:line, line}) when is_integer(line), do: line
+  defp line_value(_other), do: nil
 
   @spec fetch(Macro.t(), path()) :: Macro.t()
   def fetch(node, []), do: node

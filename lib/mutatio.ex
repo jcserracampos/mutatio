@@ -41,9 +41,8 @@ defmodule Mutatio do
   defp execute(request) do
     with :ok <- Isolation.ensure_started(),
          {:ok, files} <- files(request),
-         {:ok, generated} <- generate(files, request),
-         {:ok, report} <- mutate(generated, request) do
-      {:ok, report}
+         {:ok, generated} <- generate(files, request) do
+      mutate(generated, request)
     end
   end
 

@@ -1,6 +1,82 @@
 # Mutatio
 
-Generic mutation testing for Elixir. See [docs/SPEC.md](docs/SPEC.md) for the design.
+Generic mutation testing for Elixir. The core only knows Elixir, ExUnit and Mix.
+
+Mutants are compiled and loaded in memory inside long-lived worker VMs. Each
+mutant runs only against the tests that covered the changed code during a
+serial coverage pass.
+
+The design is in [docs/SPEC.md](docs/SPEC.md). This repository currently
+implements the local core: mutators, worker VMs, per-test coverage, stable ids
+and `mix mutatio.run`.
+
+## Requirements
+
+Elixir 1.18 or newer and OTP 25 or newer. OTP 27+ uses native JIT coverage;
+older releases use `:cover`.
+
+## Usage
+
+    defp deps do
+      [{:mutatio, path: "../mutatio", only: [:dev, :test], runtime: false}]
+    end
+
+    # mix.exs
+    def cli, do: [preferred_envs: ["mutatio.run": :test]]
+
+Run it on one or more files or directories:
+
+    MIX_ENV=test mix mutatio.run lib/my_app/pricing.ex
+    MIX_ENV=test mix mutatio.run lib --workers 4 --format json --output tmp/mutatio.json
+
+## Configuration
+
+Optional `.mutatio.exs`:
+
+    [
+      paths: ["lib"],
+      ignore: [],
+      test_paths: ["test"],
+      mutators: [:core],
+      exclude_tags: [:integration],
+      workers: :schedulers,
+      seed: 0,
+      timeout: [factor: 3, floor_ms: 2_000],
+      literal_tables: :sample,   # or :all, :none, [above: 32, size: 16]
+      recycle_every: :infinity,
+      contamination_slack: 20,
+      partition: true,           # sets MIX_TEST_PARTITION to the worker number
+      coverage_backend: :auto,   # or :cover
+      confirm_kills: true,
+      flaky: ["MyAppTest test name"]
+    ]
+
+Keys reserved for later phases (`adapters`, `isolated`, `budget_minutes`,
+`gate`, `baseline`, `cache_dir`) are accepted and ignored.
+
+Steps placed before `test` in the project's `test` alias (for example creating
+a database) run when each worker boots.
+
+## How verdicts are produced
+
+- A failure must happen twice to count as `killed`; otherwise it is `indeterminate`.
+- Each pass over the covering tests gets `max(floor_ms, factor * baseline duration)`.
+- A mutant that takes the worker VM down is `crashed` and counts as killed.
+- Tests that fail on the original code are listed as flaky and never kill mutants.
+- Score is `(killed + crashed) / (killed + crashed + survived)`.
+
+See [docs/report.md](docs/report.md) for the JSON format and
+`Mutatio.Mutator` for writing custom mutators.
+
+## Current limitations
+
+- No isolated mode: modules with compile-time dependents (macros, guards,
+  structs, protocols) are recompiled in memory only.
+- No cache, baseline, gate or equivalent-mutant detection yet.
+- Literals inside patterns are not mutated.
+- Umbrella projects are not handled yet.
+- Coverage attribution relies on a synchronous hook installed in ExUnit's event
+  delivery inside the worker VM, because formatter events are asynchronous.
 
 ## Development
 

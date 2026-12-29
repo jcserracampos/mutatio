@@ -106,7 +106,9 @@ defmodule Mutatio.Generator do
   end
 
   defp clause_unit(clause, group, unit, settings) do
-    clause_sites(clause, settings)
+    clause
+    |> clause_sites(settings)
+    |> Enum.map(&reachable(&1, reach(clause, group), clause.span))
     |> mutants(unit, settings)
     |> Enum.concat(deletion_mutants(clause, group, unit, settings))
     |> Enum.uniq_by(&edit_key/1)
@@ -114,6 +116,25 @@ defmodule Mutatio.Generator do
 
   defp edit_key(%Mutant{edits: edits}),
     do: Enum.map(edits, fn {path, ast} -> {path, AST.normalize(ast)} end)
+
+  # Tests rejected by a guard end up in a later clause of the same function, so
+  # they also count for the guard of a clause that was entered.
+  defp reach(clause, group),
+    do: for(%{index: index, span: span} <- group, index >= clause.index, do: span)
+
+  defp reachable(%{reach: true} = site, reach, _outer), do: Map.put(site, :reach_spans, reach)
+
+  defp reachable(%{position: :head} = site, reach, _outer) do
+    Map.put(site, :reach_spans, reach)
+  end
+
+  defp reachable(%{position: :guard} = site, _reach, outer),
+    do: Map.put(site, :reach_spans, [outer])
+
+  defp reachable(%{node: {:->, _meta, _args}} = site, _reach, outer),
+    do: Map.put(site, :reach_spans, [outer])
+
+  defp reachable(site, _reach, _outer), do: site
 
   defp clause_sites(clause, %{mutators: mutators}) do
     head_sites(clause) ++
@@ -145,7 +166,9 @@ defmodule Mutatio.Generator do
         span: clause.span
       }
     ] ++
-      Walker.sites(guard, clause.path ++ [0, 1], :guard, clause.span)
+      (guard
+       |> Walker.sites(clause.path ++ [0, 1], :guard, clause.span)
+       |> Enum.map(&Map.put(&1, :reach, true)))
   end
 
   defp head_sites(_clause), do: []
@@ -207,6 +230,7 @@ defmodule Mutatio.Generator do
       path: Enum.drop(site.path, length(unit.base)),
       spans: Map.get_lazy(site, :spans, fn -> [site.span] end),
       fallback_spans: unit.spans,
+      reach_spans: Map.get(site, :reach_spans, []),
       edits: edits
     }
     |> Mutant.new()

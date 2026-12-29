@@ -58,7 +58,23 @@ defmodule Mutatio.CoverageMap do
     map.lines
     |> Map.get(module, [])
     |> mapped_lines(mutant)
-    |> Enum.flat_map(&Map.get(map.index, {module, &1}, []))
+    |> tests_at(map, module)
+    |> widen(map, mutant)
+  end
+
+  defp tests_at(lines, map, module) do
+    lines |> Enum.flat_map(&Map.get(map.index, {module, &1}, [])) |> Enum.uniq()
+  end
+
+  defp widen([], _map, _mutant), do: []
+  defp widen(ids, _map, %Mutant{reach_spans: []}), do: ids
+
+  defp widen(ids, map, %Mutant{module: module, reach_spans: reach}) do
+    map.lines
+    |> Map.get(module, [])
+    |> within(reach)
+    |> tests_at(map, module)
+    |> Enum.concat(ids)
     |> Enum.uniq()
   end
 
