@@ -4,10 +4,11 @@ defmodule Mutatio.Config do
   """
 
   alias __MODULE__
-  alias Mutatio.{Isolation, Mutators}
+  alias Mutatio.{Flaky, Gate, Isolation, Mutators}
 
   @default_file ".mutatio.exs"
-  @future_keys [:adapters, :isolated, :budget_minutes, :gate, :baseline]
+  @default_baseline ".mutatio/baseline.exs"
+  @future_keys [:adapters, :isolated, :budget_minutes]
 
   defstruct paths: ["lib"],
             ignore: [],
@@ -25,6 +26,8 @@ defmodule Mutatio.Config do
             confirm_kills: true,
             flaky: [],
             cache_dir: "_build/mutatio_cache",
+            gate: [fail_on_survivor: true, fail_on_uncovered_changed_line: false],
+            baseline: nil,
             boot_timeout_ms: 300_000,
             compile_timeout_ms: 60_000,
             format: :terminal,
@@ -67,10 +70,24 @@ defmodule Mutatio.Config do
   @spec new(keyword()) :: {:ok, t()} | {:error, term()}
   def new(options) do
     with :ok <- known(options),
-         {:ok, mutators} <- Mutators.resolve(Keyword.get(options, :mutators, [:core])) do
-      options |> build(mutators) |> validate()
+         {:ok, mutators} <- Mutators.resolve(Keyword.get(options, :mutators, [:core])),
+         {:ok, flaky} <- options |> Keyword.get(:flaky, []) |> Flaky.new() |> flaky() do
+      options |> Keyword.put(:flaky, flaky) |> build(mutators) |> validate()
     end
   end
+
+  defp flaky({:ok, entries}), do: {:ok, entries}
+  defp flaky({:error, _reason}), do: {:error, {:invalid_config, :flaky}}
+
+  @doc "Path of the accepted survivors file and whether it must exist."
+  @spec baseline_file(t(), Path.t()) :: {Path.t(), boolean()}
+  def baseline_file(%Config{baseline: nil}, root) do
+    {[@default_baseline, ".mutatio/baseline.json"]
+     |> Enum.map(&Path.join(root, &1))
+     |> Enum.find(Path.join(root, @default_baseline), &File.exists?/1), false}
+  end
+
+  def baseline_file(%Config{baseline: path}, root), do: {Path.expand(path, root), true}
 
   defp known(options) do
     options
@@ -91,7 +108,12 @@ defmodule Mutatio.Config do
     |> finalize()
   end
 
-  defp finalize(options), do: options |> to_struct() |> with_workers()
+  defp finalize(options), do: options |> to_struct() |> with_workers() |> with_gate()
+
+  defp with_gate(%Config{gate: gate} = config), do: gate |> Gate.valid?() |> with_gate(config)
+
+  defp with_gate(true, config), do: %{config | gate: Keyword.merge(Gate.defaults(), config.gate)}
+  defp with_gate(false, config), do: config
 
   defp to_struct(options), do: struct!(Config, options)
 
@@ -114,7 +136,8 @@ defmodule Mutatio.Config do
       ignore: is_list(config.ignore),
       test_paths: is_list(config.test_paths),
       exclude_tags: is_list(config.exclude_tags),
-      flaky: is_list(config.flaky),
+      gate: Gate.valid?(config.gate),
+      baseline: config.baseline == nil or is_binary(config.baseline),
       cache_dir: is_binary(config.cache_dir) and config.cache_dir != ""
     ]
     |> Enum.find(fn {_key, valid} -> not valid end)

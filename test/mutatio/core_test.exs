@@ -69,7 +69,7 @@ defmodule Mutatio.CoreTest do
       assert {:error, {:invalid_config, :workers}} = Config.new(workers: 0)
       assert {:error, {:invalid_config, :seed}} = Config.new(seed: nil)
       assert {:error, {:unknown_config, [:nope]}} = Config.new(nope: 1)
-      assert {:ok, %Config{reserved: [gate: []]}} = Config.new(gate: [])
+      assert {:ok, %Config{reserved: [adapters: []]}} = Config.new(adapters: [])
       assert {:error, {:missing_config, "missing.exs"}} = Config.load("missing.exs")
       assert {:ok, %Config{seed: 3}} = Config.load(nil, seed: 3)
     end

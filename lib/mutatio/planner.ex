@@ -1,7 +1,7 @@
 defmodule Mutatio.Planner do
   @moduledoc false
 
-  alias Mutatio.{Config, CoverageMap, Mutant}
+  alias Mutatio.{Config, CoverageMap, Flaky, Mutant}
 
   @first_stage 5
 
@@ -28,7 +28,11 @@ defmodule Mutatio.Planner do
   defp listed_flaky(_coverage, []), do: []
 
   defp listed_flaky(%CoverageMap{tests: tests}, listed) do
-    for id <- Map.keys(tests), label(id) in listed, do: id
+    listed |> MapSet.new(&Flaky.label/1) |> matching(tests)
+  end
+
+  defp matching(labels, tests) do
+    for id <- Map.keys(tests), MapSet.member?(labels, label(id)), do: id
   end
 
   @spec label({module(), atom()}) :: String.t()

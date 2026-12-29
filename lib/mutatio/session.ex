@@ -2,7 +2,18 @@ defmodule Mutatio.Session do
   @moduledoc false
   # Shared steps of the runs that read or write the cache.
 
-  alias Mutatio.{Cache, Inventory, Isolation, Planner, Report, Runner}
+  alias Mutatio.{
+    Baseline,
+    Cache,
+    Config,
+    Flaky,
+    Gate,
+    Inventory,
+    Isolation,
+    Planner,
+    Report,
+    Runner
+  }
 
   @skipped "not run: time budget exhausted"
 
@@ -17,7 +28,10 @@ defmodule Mutatio.Session do
       started: now(),
       budget: Keyword.get(opts, :budget),
       warnings: [],
-      attrs: %{}
+      attrs: %{},
+      accepted: %{},
+      known: MapSet.new(),
+      today: Keyword.get_lazy(opts, :today, &Date.utc_today/0)
     }
     |> put_deadline()
     |> tap(fn _session -> Isolation.ensure_started() end)
@@ -39,6 +53,18 @@ defmodule Mutatio.Session do
     do: {:error, :no_compiled_modules}
 
   defp inventoried(inventory, session), do: {:ok, Map.put(session, :inventory, inventory)}
+
+  def accepted(%{config: config, root: root} = session),
+    do: config |> Config.baseline_file(root) |> accepted(session)
+
+  defp accepted({path, required?}, session) do
+    with {:ok, entries} <- Baseline.load(path, required?) do
+      {:ok, %{session | accepted: entries}}
+    end
+  end
+
+  def known(session, generated),
+    do: %{session | known: generated |> mutants() |> MapSet.new(& &1.id)}
 
   def generate(session, files), do: Mutatio.generate(files, session)
 
@@ -114,10 +140,36 @@ defmodule Mutatio.Session do
 
   defp skip({mutant, job}), do: Planner.decided(mutant, :indeterminate, @skipped, job.covered_by)
 
-  defp report(session, results, stats),
-    do:
-      {:ok,
-       Report.new(results, session |> attrs() |> Map.merge(stats) |> Map.merge(session.attrs))}
+  defp report(session, results, stats) do
+    results
+    |> Baseline.accept(session.accepted, session.today)
+    |> gated(Map.merge(Map.merge(attrs(session), stats), session.attrs), session)
+    |> wrapped()
+  end
+
+  defp wrapped(report), do: {:ok, report}
+
+  defp gated(results, attrs, %{mode: :pr} = session) do
+    Report.new(
+      results,
+      Map.put(
+        attrs,
+        :gate,
+        Gate.evaluate(
+          results,
+          session.config.gate,
+          Baseline.blocking(session.accepted, session.today)
+        )
+      )
+    )
+  end
+
+  defp gated(results, attrs, session) do
+    Report.new(results, %{
+      attrs
+      | warnings: attrs.warnings ++ Baseline.blocking(session.accepted, session.today)
+    })
+  end
 
   defp attrs(%{config: config, coverage: coverage} = session) do
     %{
@@ -130,7 +182,10 @@ defmodule Mutatio.Session do
       coverage_backend: session.backend,
       coverage_ms: session.coverage_ms,
       duration_ms: now() - session.started,
-      warnings: session.warnings
+      warnings:
+        session.warnings ++
+          Baseline.warnings(session.accepted, session.known, session.today) ++
+          Flaky.warnings(config.flaky, session.today)
     }
   end
 end

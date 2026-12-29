@@ -11,13 +11,15 @@ defmodule Mutatio.Workflow do
 
   def baseline(config, opts) do
     with {:ok, session} <- :baseline |> Session.new(config, opts) |> Session.inventory(),
-         {:ok, files} <- Mutatio.files(session),
-         {:ok, generated} <- Session.generate(session, files),
-         {:ok, measured} <- measure(session, generated) do
-      session
+         {:ok, ready} <- Session.accepted(session),
+         {:ok, files} <- Mutatio.files(ready),
+         {:ok, generated} <- Session.generate(ready, files),
+         {:ok, measured} <- measure(ready, generated) do
+      ready
+      |> Session.known(generated)
       |> Map.merge(measured)
       |> Map.put(:attrs, %{
-        commit: Git.head(session.root),
+        commit: Git.head(ready.root),
         coverage_tests: map_size(measured.coverage.tests)
       })
       |> restore()
