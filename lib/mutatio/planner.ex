@@ -35,8 +35,9 @@ defmodule Mutatio.Planner do
     for id <- Map.keys(tests), MapSet.member?(labels, label(id)), do: id
   end
 
-  @spec label({module(), atom()}) :: String.t()
+  @spec label({module(), atom()} | String.t()) :: String.t()
   def label({module, name}), do: "#{inspect(module)} #{name}"
+  def label(text) when is_binary(text), do: text
 
   defp expensive_first({decided, jobs}),
     do: {decided, Enum.sort_by(jobs, fn {_mutant, job} -> -job.duration_us end)}

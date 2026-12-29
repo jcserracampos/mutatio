@@ -115,5 +115,9 @@ defmodule Mutatio.CLI do
   def message({:broken_tests, tests}, _task),
     do: Enum.join(["These tests fail on the original code:" | tests], "\n  ")
 
+  def message({:unreadable_report, path, reason}, _task),
+    do: "Cannot read report #{path}: #{reason}"
+
+  def message({:invalid_report, path, reason}, _task), do: "Invalid report #{path}: #{reason}"
   def message(reason, task), do: "#{task} failed: #{inspect(reason)}"
 end

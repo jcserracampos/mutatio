@@ -99,7 +99,7 @@ defmodule Mutatio.Report do
       description: mutant.description,
       file: mutant.file,
       line: mutant.line,
-      module: inspect(mutant.module),
+      module: module_name(mutant.module),
       location: Mutant.location(mutant),
       original: mutant.original,
       mutated: mutant.mutated,
@@ -111,6 +111,9 @@ defmodule Mutatio.Report do
       scope: Map.get(result, :scope, :changed)
     }
   end
+
+  defp module_name(name) when is_binary(name), do: name
+  defp module_name(module), do: inspect(module)
 
   defp killer(nil), do: nil
   defp killer(id), do: Planner.label(id)
