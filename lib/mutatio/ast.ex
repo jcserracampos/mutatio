@@ -23,7 +23,7 @@ defmodule Mutatio.AST do
   @doc "Turns encoded literals back into plain literals."
   @spec plain(Macro.t()) :: Macro.t()
   def plain({:__lit__, _meta, [literal]}), do: literal
-  def plain({form, meta, args}), do: {form, meta, plain(args)}
+  def plain({form, meta, args}), do: {plain(form), meta, plain(args)}
   def plain({left, right}), do: {plain(left), plain(right)}
   def plain(list) when is_list(list), do: Enum.map(list, &plain/1)
   def plain(other), do: other
