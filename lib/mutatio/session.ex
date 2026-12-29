@@ -115,7 +115,9 @@ defmodule Mutatio.Session do
   defp skip({mutant, job}), do: Planner.decided(mutant, :indeterminate, @skipped, job.covered_by)
 
   defp report(session, results, stats),
-    do: {:ok, Report.new(results, session |> attrs() |> Map.merge(stats) |> Map.merge(session.attrs))}
+    do:
+      {:ok,
+       Report.new(results, session |> attrs() |> Map.merge(stats) |> Map.merge(session.attrs))}
 
   defp attrs(%{config: config, coverage: coverage} = session) do
     %{

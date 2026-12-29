@@ -35,7 +35,10 @@ defmodule Mutatio.SampleProject do
           "user.email=t@example.com",
           "-c",
           "commit.gpgsign=false" | args
-        ], cd: root, stderr_to_stdout: true)
+        ],
+        cd: root,
+        stderr_to_stdout: true
+      )
       |> ok!(root)
 
   def init!(root),

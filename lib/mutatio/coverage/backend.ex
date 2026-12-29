@@ -85,7 +85,10 @@ defmodule Mutatio.Coverage.Backend do
   end
 
   defp compile_native(module, forms),
-    do: forms |> :compile.forms([:line_coverage, :binary, :debug_info, :return_errors]) |> compiled(module)
+    do:
+      forms
+      |> :compile.forms([:line_coverage, :binary, :debug_info, :return_errors])
+      |> compiled(module)
 
   defp compiled({:ok, module, binary}, module), do: {:ok, binary}
   defp compiled(_error, module), do: {:error, module}
@@ -95,7 +98,8 @@ defmodule Mutatio.Coverage.Backend do
 
   defp observed(:ok, modules), do: observable(:native, modules)
 
-  defp optional_cover(module), do: :compile_beam |> cover_call([:code.which(module)]) |> optional(module)
+  defp optional_cover(module),
+    do: :compile_beam |> cover_call([:code.which(module)]) |> optional(module)
 
   defp optional({:ok, module}, module), do: [module]
   defp optional({:error, _reason}, _module), do: []
