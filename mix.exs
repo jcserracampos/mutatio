@@ -13,6 +13,7 @@ defmodule Mutatio.MixProject do
       preferred_cli_env: preferred_envs(),
       elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps(),
+      package: package(),
       dialyzer: [plt_add_apps: [:mix, :ex_unit], plt_local_path: "priv/plts"]
     ]
   end
@@ -31,6 +32,14 @@ defmodule Mutatio.MixProject do
 
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_env), do: ["lib"]
+
+  defp package do
+    [
+      licenses: ["MIT"],
+      links: %{"GitHub" => "https://github.com/jcserracampos/mutatio"},
+      files: ~w(lib docs .formatter.exs mix.exs README.md LICENSE)
+    ]
+  end
 
   defp deps do
     [
