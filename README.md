@@ -73,6 +73,8 @@ Optional `.mutatio.exs`:
       paths: ["lib"],
       ignore: [],
       test_paths: ["test"],
+      test_helper: nil,         # default: the closest test_helper.exs at or above each test path
+      max_unhealthy_share: 0.25, # refuse the run when more tests fail or are flaky on the original code
       mutators: [:core],
       exclude_tags: [:integration],
       workers: :schedulers,
@@ -93,6 +95,15 @@ Optional `.mutatio.exs`:
     ]
 
 Keys reserved for later phases (`adapters`, `isolated`) are accepted and ignored.
+
+When `test_paths` points to a subdirectory such as `test/billing`, the closest
+`test_helper.exs` in that directory or one of its parents, up to the project
+root, is loaded. Set `test_helper` to load a specific file instead; a missing
+file stops the run.
+
+A run stops with exit code 2 when no test passes on the original code, or when
+more than `max_unhealthy_share` of the tests fail or are flaky on it. Set it to
+`1.0` to disable that check.
 
 Steps placed before `test` in the project's `test` alias (for example creating
 a database) run when each worker boots.

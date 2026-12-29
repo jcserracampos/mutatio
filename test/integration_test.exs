@@ -156,7 +156,7 @@ defmodule Mutatio.IntegrationTest do
       "lib/fixture.ex" =>
         "defmodule Fixture do\n  def add(a), do: a + 1\n  def ignored(a), do: a\nend\n",
       "test/fixture_test.exs" =>
-        "defmodule BrokenTest do\n  use ExUnit.Case\n  test \"broken\", do: assert(Fixture.add(1) == 5)\n  test \"fine\", do: Fixture.ignored(1)\nend\n"
+        "defmodule BrokenTest do\n  use ExUnit.Case\n  test \"broken\", do: assert(Fixture.add(1) == 5)\n  test \"fine\", do: Fixture.ignored(1)\n  test \"ignores again\", do: Fixture.ignored(2)\n  test \"ignores once more\", do: Fixture.ignored(3)\nend\n"
     }
   end
 end

@@ -104,6 +104,12 @@ defmodule Mutatio.CLI do
 
   def message(:no_passing_tests, _task), do: "No test passed on the original code."
 
+  def message({:unhealthy_suite, failed, total}, _task) do
+    "#{failed} of #{total} tests fail or are flaky on the original code, more than " <>
+      "max_unhealthy_share allows. Fix the suite, check that the test helper is loaded " <>
+      "(see test_paths and test_helper), or raise max_unhealthy_share."
+  end
+
   def message({:corrupt_cache, dir}, _task),
     do: "The cache in #{dir} is corrupt. Remove it or run mix mutatio.baseline again."
 

@@ -45,12 +45,12 @@ defmodule Mutatio.Workflow do
            session
            |> tap(& &1.progress.({:coverage, length(Session.mutants(generated))}))
            |> Session.survey(nil, true) do
-      measured.coverage |> Session.healthy?() |> health(measured)
+      measured.coverage |> Session.usable(session.config) |> health(measured)
     end
   end
 
-  defp health(true, measured), do: {:ok, measured}
-  defp health(false, _measured), do: {:error, :no_passing_tests}
+  defp health(:ok, measured), do: {:ok, measured}
+  defp health(error, _measured), do: error
 
   # A baseline always rebuilds, so an unreadable previous cache is only noted.
   defp restore(session), do: session |> Session.cache_dir() |> Cache.read() |> restored(session)
@@ -138,7 +138,7 @@ defmodule Mutatio.Workflow do
   defp check(true, session, cache) do
     with {:ok, measured} <- cover(session, cache),
          :ok <- intact(measured.fresh, session, cache),
-         :ok <- measured |> Map.fetch!(:coverage) |> Session.healthy?() |> health(:ok) |> okay() do
+         :ok <- measured |> Map.fetch!(:coverage) |> Session.usable(session.config) do
       session |> idle_attrs() |> covered(measured) |> evaluate(cache)
     end
   end
@@ -221,9 +221,6 @@ defmodule Mutatio.Workflow do
     |> Map.merge(measured)
     |> Map.update!(:attrs, &Map.put(&1, :coverage_tests, map_size(measured.fresh.tests)))
   end
-
-  defp okay({:ok, :ok}), do: :ok
-  defp okay(error), do: error
 
   defp evaluate(session, cache), do: evaluate(session, cache, before(session, cache))
 
