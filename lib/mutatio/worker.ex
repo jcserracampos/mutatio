@@ -33,6 +33,7 @@ defmodule Mutatio.Worker do
     config
     |> tap(fn _config -> prepare() end)
     |> start_suite(sources)
+    |> tap(&reset(&1.config))
   end
 
   defp prepare do
@@ -45,6 +46,13 @@ defmodule Mutatio.Worker do
     |> tap(fn _started -> Code.put_compiler_option(:ignore_module_conflict, true) end)
     |> tap(fn _previous -> Isolation.ensure_started() end)
   end
+
+  defp reset(config) do
+    config |> Map.get(:worker_reset) |> run_reset()
+  end
+
+  defp run_reset(nil), do: :ok
+  defp run_reset({module, function}), do: apply(module, function, [])
 
   @doc "Project setup steps that precede `test` in its alias."
   @spec setup_steps(String.t() | list()) :: list()

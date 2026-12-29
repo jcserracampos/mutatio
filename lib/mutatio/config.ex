@@ -27,6 +27,7 @@ defmodule Mutatio.Config do
             partition: true,
             coverage_backend: :auto,
             confirm_kills: true,
+            worker_reset: nil,
             flaky: [],
             cache_dir: "_build/mutatio_cache",
             gate: [fail_on_survivor: true, fail_on_uncovered_changed_line: false],
@@ -141,6 +142,7 @@ defmodule Mutatio.Config do
       test_paths: is_list(config.test_paths),
       ignore_log_calls: log_calls?(config.ignore_log_calls),
       test_helper: config.test_helper == nil or is_binary(config.test_helper),
+      worker_reset: reset?(config.worker_reset),
       max_unhealthy_share: share?(config.max_unhealthy_share),
       exclude_tags: is_list(config.exclude_tags),
       gate: Gate.valid?(config.gate),
@@ -161,6 +163,10 @@ defmodule Mutatio.Config do
   defp log_call?(module) when is_atom(module), do: not is_nil(module)
   defp log_call?({module, name}), do: is_atom(module) and is_atom(name)
   defp log_call?(_entry), do: false
+
+  defp reset?(nil), do: true
+  defp reset?({module, function}), do: is_atom(module) and is_atom(function)
+  defp reset?(_reset), do: false
 
   defp share?(value), do: is_number(value) and value >= 0 and value <= 1
 

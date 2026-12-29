@@ -78,18 +78,42 @@ defmodule Mutatio.Worker.Executor do
   defp loaded(true, binaries, job, originals) do
     job
     |> judge()
-    |> unload(binaries, originals)
+    |> unload(binaries, originals, job)
   end
 
-  defp unload(%{verdict: :timeout} = result, _binaries, _originals),
+  defp unload(%{verdict: :timeout} = result, _binaries, _originals, _job),
     do: Map.put(result, :clean, false)
 
-  defp unload(result, binaries, originals) do
+  defp unload(result, binaries, originals, job) do
     binaries
     |> Enum.map(fn {module, _binary} -> restore_entry(module, Map.fetch!(originals, module)) end)
     |> Enum.map(&swapped_one?/1)
     |> Enum.all?()
     |> put_clean(result)
+    |> verify_kill(job)
+  end
+
+  # A kill counts only when the killer test passes on the original code in the
+  # same worker and state. Otherwise committed leftovers may have caused it.
+  defp verify_kill(%{verdict: :killed, clean: true, killer: killer} = result, job) do
+    [killer]
+    |> bounded(job, 1)
+    |> Verdict.pass()
+    |> original_pass(result)
+  end
+
+  defp verify_kill(%{verdict: :killed} = result, _job), do: suspect(result)
+  defp verify_kill(result, _job), do: result
+
+  defp original_pass(:passed, result), do: result
+  defp original_pass(_outcome, result), do: suspect(result)
+
+  defp suspect(result) do
+    %{
+      result
+      | verdict: :suspect,
+        detail: "killer test fails on the original code in the same worker"
+    }
   end
 
   defp put_clean(clean, result), do: Map.put(result, :clean, clean)
