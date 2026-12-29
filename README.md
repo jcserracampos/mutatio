@@ -58,11 +58,13 @@ Optional `.mutatio.exs`:
       coverage_backend: :auto,   # or :cover
       confirm_kills: true,
       cache_dir: "_build/mutatio_cache",
-      flaky: ["MyAppTest test name"]
+      gate: [fail_on_survivor: true, fail_on_uncovered_changed_line: false],
+      baseline: ".mutatio/baseline.exs",
+      flaky: ["MyAppTest test name",
+              %{test: "MyAppTest test other", owner: "team", expires_on: "2030-06-30"}]
     ]
 
-Keys reserved for later phases (`adapters`, `isolated`, `budget_minutes`,
-`gate`, `baseline`) are accepted and ignored.
+Keys reserved for later phases (`adapters`, `isolated`, `budget_minutes`) are accepted and ignored.
 
 Steps placed before `test` in the project's `test` alias (for example creating
 a database) run when each worker boots.
@@ -73,17 +75,18 @@ a database) run when each worker boots.
 - Each pass over the covering tests gets `max(floor_ms, factor * baseline duration)`.
 - A mutant that takes the worker VM down is `crashed` and counts as killed.
 - Tests that fail on the original code are listed as flaky and never kill mutants.
+  Configured flaky tests stay excluded after `expires_on` and raise a warning.
 - Score is `(killed + crashed) / (killed + crashed + survived)`.
 
 See [docs/report.md](docs/report.md) for the JSON format and
-[docs/cache.md](docs/cache.md) for the cache, and `Mutatio.Mutator` for writing
-custom mutators.
+[docs/cache.md](docs/cache.md) for the cache, and [docs/baseline.md](docs/baseline.md) for accepted survivors, and
+`Mutatio.Mutator` for writing custom mutators.
 
 ## Current limitations
 
 - No isolated mode: modules with compile-time dependents (macros, guards,
   structs, protocols) are recompiled in memory only.
-- No accepted-survivor file, gate or equivalent-mutant detection yet.
+- No equivalent-mutant detection yet.
 - Literals inside patterns are not mutated.
 - Umbrella projects are not handled yet.
 - Coverage attribution relies on a synchronous hook installed in ExUnit's event

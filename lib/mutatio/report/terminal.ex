@@ -9,7 +9,12 @@ defmodule Mutatio.Report.Terminal do
   def render(report) do
     @listed
     |> Enum.map(&section(&1, Report.with_verdict(report, &1)))
-    |> Enum.concat([summary(report), run_details(report), warnings(report.warnings)])
+    |> Enum.concat([
+      summary(report),
+      run_details(report),
+      warnings(report.warnings),
+      gate(report.gate)
+    ])
     |> IO.iodata_to_binary()
   end
 
@@ -67,6 +72,16 @@ defmodule Mutatio.Report.Terminal do
 
   defp warnings([]), do: []
   defp warnings(warnings), do: ["\nWarnings:\n", Enum.map(warnings, &["  ! ", &1, "\n"])]
+
+  defp gate(nil), do: []
+
+  defp gate(%{status: status, failures: failures, warnings: warnings}) do
+    [
+      "\nGate: #{status}\n",
+      Enum.map(failures, &["  x ", &1, "\n"]),
+      Enum.map(warnings, &["  ! ", &1, "\n"])
+    ]
+  end
 
   defp label(verdict), do: verdict |> Atom.to_string() |> String.replace("_", " ")
 

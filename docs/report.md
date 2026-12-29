@@ -1,6 +1,8 @@
 # JSON report (schema version 1)
 
 Top level: `schema_version`, `mutatio_version`, `summary`, `warnings`, `mutants`. `warnings` is a list of messages.
+`gate` is null outside gated runs, otherwise `status` (passed or failed),
+`failures`, `warnings` and `blockers`.
 
 ## summary
 
@@ -23,3 +25,5 @@ Top level: `schema_version`, `mutatio_version`, `summary`, `warnings`, `mutants`
 `id` (stable id), `verdict`, `mutator_id`, `description`, `file`, `line`,
 `module`, `location` (Module.fun/arity#clause), `original`, `mutated`,
 `covered_by` (number of tests), `killed_by`, `detail`, `duration_ms`, `cached`.
+`scope` is `changed`, or `test` when the mutant was selected because a test
+that covered it changed.

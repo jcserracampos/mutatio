@@ -25,7 +25,8 @@ defmodule Mutatio.Report do
             executed: 0,
             skipped: 0,
             coverage_tests: 0,
-            warnings: []
+            warnings: [],
+            gate: nil
 
   @type t :: %Report{}
 
@@ -82,9 +83,13 @@ defmodule Mutatio.Report do
         coverage_tests: report.coverage_tests
       },
       warnings: report.warnings,
+      gate: gate(report.gate),
       mutants: Enum.map(report.results, &result_map/1)
     }
   end
+
+  defp gate(nil), do: nil
+  defp gate(gate), do: Map.from_struct(gate)
 
   defp result_map(%{mutant: %Mutant{} = mutant} = result) do
     %{
@@ -102,7 +107,8 @@ defmodule Mutatio.Report do
       killed_by: killer(result.killer),
       detail: result.detail,
       duration_ms: result.duration_ms,
-      cached: Map.get(result, :cached, false)
+      cached: Map.get(result, :cached, false),
+      scope: Map.get(result, :scope, :changed)
     }
   end
 
