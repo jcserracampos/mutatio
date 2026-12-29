@@ -33,11 +33,11 @@ defmodule Mutatio.Worker.Health do
   @doc "Checks contamination, giving asynchronous clean-up a moment to finish."
   @spec drifted?(map(), non_neg_integer()) :: boolean()
   def drifted?(baseline, slack),
-    do: baseline |> contaminated?(snapshot(), slack) |> recheck(baseline, slack)
+    do: baseline |> contaminated?(snapshot(), slack) |> rechecked?(baseline, slack)
 
-  defp recheck(false, _baseline, _slack), do: false
+  defp rechecked?(false, _baseline, _slack), do: false
 
-  defp recheck(true, baseline, slack) do
+  defp rechecked?(true, baseline, slack) do
     @grace_ms |> Process.sleep() |> settled(baseline, slack)
   end
 

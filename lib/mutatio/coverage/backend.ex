@@ -41,7 +41,9 @@ defmodule Mutatio.Coverage.Backend do
     |> ok()
   end
 
-  defp cover!(module), do: {:ok, ^module} = cover_call(:compile_beam, [:code.which(module)])
+  defp cover!(module), do: :compile_beam |> cover_call([:code.which(module)]) |> covered!(module)
+
+  defp covered!({:ok, module}, module), do: :ok
 
   defp ok(_value), do: :ok
 

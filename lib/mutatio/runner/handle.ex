@@ -77,8 +77,10 @@ defmodule Mutatio.Runner.Handle do
   end
 
   defp command(port, data), do: port |> Port.info() |> command_open(port, data)
-  defp command_open(nil, _port, _data), do: false
-  defp command_open(_info, port, data), do: Port.command(port, data)
+  defp command_open(nil, _port, _data), do: :closed
+  defp command_open(_info, port, data), do: port |> Port.command(data) |> sent()
+
+  defp sent(true), do: :sent
 
   defp await_ready(handle, timeout), do: handle |> await(deadline(timeout)) |> ready(handle)
 

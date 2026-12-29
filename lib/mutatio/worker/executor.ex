@@ -55,21 +55,22 @@ defmodule Mutatio.Worker.Executor do
 
   defp clip(text), do: String.slice(text, 0, 500)
 
-  defp load(binaries, originals), do: binaries |> Enum.map(&with_path(&1, originals)) |> swap()
+  defp load(binaries, originals),
+    do: binaries |> Enum.map(&with_path(&1, originals)) |> swapped?()
 
   defp with_path({module, binary}, originals),
     do: {module, originals |> Map.fetch!(module) |> elem(0), binary}
 
-  defp swap(entries), do: entries |> Enum.map(&swap_one/1) |> Enum.all?()
+  defp swapped?(entries), do: entries |> Enum.map(&swapped_one?/1) |> Enum.all?()
 
-  defp swap_one({module, path, binary}) do
-    module |> :code.soft_purge() |> replace(module, path, binary)
+  defp swapped_one?({module, path, binary}) do
+    module |> :code.soft_purge() |> replaced?(module, path, binary)
   end
 
-  defp replace(true, module, path, binary),
+  defp replaced?(true, module, path, binary),
     do: match?({:module, ^module}, :code.load_binary(module, path, binary))
 
-  defp replace(false, _module, _path, _binary), do: false
+  defp replaced?(false, _module, _path, _binary), do: false
 
   defp loaded(false, _binaries, _job, _originals),
     do: %{verdict: :retry, killer: nil, detail: nil, clean: false}
@@ -86,7 +87,7 @@ defmodule Mutatio.Worker.Executor do
   defp unload(result, binaries, originals) do
     binaries
     |> Enum.map(fn {module, _binary} -> restore_entry(module, Map.fetch!(originals, module)) end)
-    |> Enum.map(&swap_one/1)
+    |> Enum.map(&swapped_one?/1)
     |> Enum.all?()
     |> put_clean(result)
   end

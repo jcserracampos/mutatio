@@ -123,11 +123,11 @@ defmodule Mutatio do
       backend: backend,
       flaky: Planner.flaky(coverage, request.config)
     }
-    |> healthy?(map_size(coverage.tests))
+    |> health(map_size(coverage.tests))
     |> planned(context, mutants, request)
   end
 
-  defp healthy?(%{coverage: coverage} = baseline, total) do
+  defp health(%{coverage: coverage} = baseline, total) do
     {length(CoverageMap.failed(coverage)) < total, baseline}
   end
 
