@@ -73,6 +73,7 @@ Optional `.mutatio.exs`:
       paths: ["lib"],
       ignore: [],
       test_paths: ["test"],
+      ignore_log_calls: [Logger], # modules, or {module, function}, whose calls are not mutated
       test_helper: nil,         # default: the closest test_helper.exs at or above each test path
       max_unhealthy_share: 0.25, # refuse the run when more tests fail or are flaky on the original code
       mutators: [:core],
@@ -100,6 +101,10 @@ When `test_paths` points to a subdirectory such as `test/billing`, the closest
 `test_helper.exs` in that directory or one of its parents, up to the project
 root, is loaded. Set `test_helper` to load a specific file instead; a missing
 file stops the run.
+
+Calls to `Logger` and everything inside them, including piped calls and the
+deletion of a log statement, are not mutated. `ignore_log_calls` takes modules
+and `{module, function}` pairs, and `[]` mutates log calls like any other code.
 
 A run stops with exit code 2 when no test passes on the original code, or when
 more than `max_unhealthy_share` of the tests fail or are flaky on it. Set it to
