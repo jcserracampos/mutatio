@@ -24,7 +24,13 @@ defmodule Mutatio.Runner.Handle do
   end
 
   defp worker_config(%Config{} = config) do
-    Map.take(config, [:test_paths, :test_helper, :recycle_every, :contamination_slack])
+    Map.take(config, [
+      :test_paths,
+      :test_helper,
+      :recycle_every,
+      :contamination_slack,
+      :worker_reset
+    ])
   end
 
   defp open(root, code_paths, env) do

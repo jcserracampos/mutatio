@@ -90,6 +90,7 @@ Optional `.mutatio.exs`:
       partition: true,           # sets MIX_TEST_PARTITION to the worker number
       coverage_backend: :auto,   # or :cover
       confirm_kills: true,
+      worker_reset: nil,         # optional {module, function} run whenever a worker boots
       cache_dir: "_build/mutatio_cache",
       gate: [fail_on_survivor: true, fail_on_uncovered_changed_line: false],
       budget_minutes: 10,        # limit for mix mutatio.pr
@@ -119,6 +120,18 @@ a database) run when each worker boots.
 ## How verdicts are produced
 
 - A failure must happen twice to count as `killed`; otherwise it is `indeterminate`.
+- A kill also requires the killer test to pass on the original code, in the same
+  worker and the same state, after the original modules are restored. Tests that
+  commit data outside a sandbox and clean it up in `on_exit` can leave that data
+  behind when a worker is killed by a timeout or a crash, and a later test that
+  counts rows then fails for any mutant. When the killer test fails on the
+  original code, the mutant runs once more in a fresh worker. If the killer test
+  still fails on the original code, the mutant is `indeterminate`, never `killed`.
+- `worker_reset` names a `{module, function}` that runs with no arguments every
+  time a worker boots, after the test helper is loaded. Use it to remove state
+  committed outside the sandbox, for example rows left by tests that use
+  `Ecto.Adapters.SQL.Sandbox.unboxed_run/2`, so the rerun of a suspect kill can
+  recover the real verdict. Without it, such mutants stay `indeterminate`.
 - Each pass over the covering tests gets `max(floor_ms, factor * baseline duration)`.
   The baseline duration only counts the tests themselves, so the default floor of
   20 seconds leaves room for `setup_all`, `on_exit` and contention between workers.

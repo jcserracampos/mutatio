@@ -155,6 +155,10 @@ defmodule Mutatio.Runner do
     state |> recycle() |> run_job(entry, retries - 1)
   end
 
+  defp settle({_elapsed, {:ok, %{verdict: :suspect}}}, state, entry, retries) when retries > 0 do
+    state |> recycle() |> run_job(entry, retries - 1)
+  end
+
   defp settle({elapsed, reply}, state, {mutant, job}, _retries) do
     reply
     |> outcome()
@@ -165,6 +169,9 @@ defmodule Mutatio.Runner do
     do: mutant |> Planner.decided(nil, nil, job.covered_by) |> Map.put(:key, Map.get(job, :key))
 
   @doc false
+  def outcome({:ok, %{verdict: :suspect, killer: killer, detail: detail}}),
+    do: {%{verdict: :indeterminate, killer: killer, detail: detail}, true}
+
   def outcome({:ok, %{verdict: :retry}}),
     do: {%{verdict: :indeterminate, killer: nil, detail: "module could not be reloaded"}, true}
 
