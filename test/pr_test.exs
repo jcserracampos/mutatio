@@ -57,14 +57,46 @@ defmodule Mutatio.PrTest do
                )
     end
 
-    test "catches a weakened test", %{root: root, base: base} do
+    test "reports a survivor reopened by a weakened test as information", %{
+      root: root,
+      base: base
+    } do
       assert %{
                coverage_tests: 1,
                tests: 3,
                results: [%{verdict: :survived, scope: :test}],
-               gate: %Gate{status: :failed}
+               gate: %Gate{status: :passed, warnings: [warning]}
              } =
                pr(root, %{"test/other_test.exs" => other_test("Sample.Other.kind(5)")}, base)
+
+      assert warning =~ "reopened by test changes"
+    end
+
+    test "still fails on a survivor on a changed line when a test is weakened too", %{
+      root: root,
+      base: base
+    } do
+      assert %{
+               results: results,
+               gate: %Gate{
+                 status: :failed,
+                 failures: ["1 surviving mutant(s)"],
+                 warnings: [warning]
+               }
+             } =
+               pr(
+                 root,
+                 %{
+                   "lib/calc.ex" => String.replace(SampleProject.calc(), "a * 3", "a * 4"),
+                   "test/other_test.exs" => other_test("Sample.Other.kind(5)")
+                 },
+                 base
+               )
+
+      assert Enum.sort(Enum.map(results, &{&1.verdict, &1.scope})) ==
+               [survived: :changed, survived: :test]
+
+      assert warning =~ "reopened by test changes"
     end
 
     test "reruns mutants when their test changes", %{root: root, base: base} do

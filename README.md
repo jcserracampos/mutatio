@@ -62,8 +62,11 @@ Without paths it evaluates the report of the last baseline.
 | 1 | gate failed: a new survivor, an expired `covered_outside_suite` entry, or an uncovered changed line when configured to fail |
 | 2 | could not score: invalid settings, corrupt cache, tests failing on the original code, or mutants left out by the budget |
 
-Surviving mutants fail the gate. Uncovered changed lines only warn unless
-`fail_on_uncovered_changed_line` is true.
+Surviving mutants on changed lines fail the gate. Surviving mutants on
+unchanged lines that were only re-evaluated because a test file changed are
+reported as warnings, so a pull request that only edits tests does not fail
+because of survivors that already existed. Uncovered changed lines only warn
+unless `fail_on_uncovered_changed_line` is true.
 
 ## Configuration
 
