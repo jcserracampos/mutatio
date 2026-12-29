@@ -36,6 +36,16 @@ defmodule Mutatio do
   @spec baseline(Config.t(), keyword()) :: {:ok, Report.t()} | {:error, term()}
   def baseline(%Config{} = config, opts \\ []), do: Workflow.baseline(config, opts)
 
+  @doc """
+  Evaluates the lines changed since `ref`, plus the lines covered by edited
+  test files, and applies the gate. Reads the cache without writing to it.
+
+  Accepts the options of `baseline/2`. The budget defaults to `budget_minutes`.
+  """
+  @spec pull_request(String.t(), Config.t(), keyword()) :: {:ok, Report.t()} | {:error, term()}
+  def pull_request(ref, %Config{} = config, opts \\ []),
+    do: Workflow.pull_request(ref, config, opts)
+
   defp request(paths, config, opts) do
     %{
       paths: paths,

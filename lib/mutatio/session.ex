@@ -30,6 +30,7 @@ defmodule Mutatio.Session do
       warnings: [],
       attrs: %{},
       accepted: %{},
+      scopes: %{},
       known: MapSet.new(),
       today: Keyword.get_lazy(opts, :today, &Date.utc_today/0)
     }
@@ -142,10 +143,14 @@ defmodule Mutatio.Session do
 
   defp report(session, results, stats) do
     results
+    |> Enum.map(&scoped(&1, session.scopes))
     |> Baseline.accept(session.accepted, session.today)
     |> gated(Map.merge(Map.merge(attrs(session), stats), session.attrs), session)
     |> wrapped()
   end
+
+  defp scoped(result, scopes),
+    do: Map.put(result, :scope, Map.get(scopes, result.mutant.id, :changed))
 
   defp wrapped(report), do: {:ok, report}
 

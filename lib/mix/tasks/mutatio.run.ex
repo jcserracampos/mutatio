@@ -98,6 +98,11 @@ defmodule Mix.Tasks.Mutatio.Run do
   defp progress({:coverage, count}),
     do: log("Collecting per-test coverage for #{count} mutants...")
 
+  defp progress({:refresh, :all}), do: log("Collecting coverage of the whole suite...")
+
+  defp progress({:refresh, {:files, files, ids}}),
+    do: log("Refreshing coverage of #{length(ids)} tests and #{length(files)} test files...")
+
   defp progress({:mutants, count}), do: log("Running #{count} mutants...")
 
   defp progress({:done, done, total}) when rem(done, 25) == 0 or done == total,

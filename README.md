@@ -8,7 +8,8 @@ serial coverage pass.
 
 The design is in [docs/SPEC.md](docs/SPEC.md). This repository currently
 implements the local core: mutators, worker VMs, per-test coverage, stable ids
-`mix mutatio.run`, a cache and `mix mutatio.baseline`.
+`mix mutatio.run`, a cache, `mix mutatio.baseline`
+and `mix mutatio.pr`.
 
 ## Requirements
 
@@ -22,7 +23,7 @@ older releases use `:cover`.
     end
 
     # mix.exs
-    def cli, do: [preferred_envs: ["mutatio.run": :test, "mutatio.baseline": :test]]
+    def cli, do: [preferred_envs: ["mutatio.run": :test, "mutatio.baseline": :test, "mutatio.pr": :test]]
 
 Run it on one or more files or directories:
 
@@ -37,6 +38,26 @@ The report is saved as `report.json` in `cache_dir`. Coverage is measured for
 every compiled module, including those outside `paths`. `--budget MINUTES`
 stops starting new mutants after that time; the remaining ones are reported as
 indeterminate and the command exits with 2.
+
+Check the committed changes of a branch:
+
+    MIX_ENV=test mix mutatio.pr --since origin/main
+
+Only mutants touching lines changed since the merge base are evaluated. Lines
+that edited or deleted test files covered in the cached coverage are evaluated
+too. Without a usable cache the whole suite's coverage is measured and the
+current coverage of edited test files is used. The cache is never written by
+this command. Save `_build/mutatio_cache` on the default branch and restore it
+for pull request builds.
+
+| exit code | meaning |
+|---|---|
+| 0 | gate passed |
+| 1 | gate failed: a new survivor, an expired `covered_outside_suite` entry, or an uncovered changed line when configured to fail |
+| 2 | could not score: invalid settings, corrupt cache, tests failing on the original code, or mutants left out by the budget |
+
+Surviving mutants fail the gate. Uncovered changed lines only warn unless
+`fail_on_uncovered_changed_line` is true.
 
 ## Configuration
 
@@ -59,12 +80,13 @@ Optional `.mutatio.exs`:
       confirm_kills: true,
       cache_dir: "_build/mutatio_cache",
       gate: [fail_on_survivor: true, fail_on_uncovered_changed_line: false],
+      budget_minutes: 10,        # limit for mix mutatio.pr
       baseline: ".mutatio/baseline.exs",
       flaky: ["MyAppTest test name",
               %{test: "MyAppTest test other", owner: "team", expires_on: "2030-06-30"}]
     ]
 
-Keys reserved for later phases (`adapters`, `isolated`, `budget_minutes`) are accepted and ignored.
+Keys reserved for later phases (`adapters`, `isolated`) are accepted and ignored.
 
 Steps placed before `test` in the project's `test` alias (for example creating
 a database) run when each worker boots.
