@@ -5,6 +5,7 @@ defmodule Mutatio.Inventory do
 
   alias __MODULE__
   alias Mutatio.{Config, Digest}
+  alias Mutatio.Worker.Suite
 
   @environment_files [".tool-versions", "mix.exs", "mix.lock"]
   @environment_dirs ["config", "priv"]
@@ -158,7 +159,22 @@ defmodule Mutatio.Inventory do
     root |> list(dir, "**/*") |> Enum.reject(&String.ends_with?(&1, "_test.exs"))
   end
 
-  defp list(root, dir, pattern) do
+  defp list(root, dir, "**/*_test.exs" = pattern) do
+    root |> Path.join(dir) |> File.dir?() |> list_tests(root, dir, pattern)
+  end
+
+  defp list(root, dir, pattern), do: list_dir(root, dir, pattern)
+
+  defp list_tests(true, root, dir, pattern), do: list_dir(root, dir, pattern)
+
+  defp list_tests(false, root, file, _pattern) do
+    root
+    |> Path.join(file)
+    |> Suite.test_files()
+    |> Enum.map(&Path.relative_to(&1, root))
+  end
+
+  defp list_dir(root, dir, pattern) do
     Path.join(root, dir)
     |> Path.join(pattern)
     |> Path.wildcard(match_dot: true)
