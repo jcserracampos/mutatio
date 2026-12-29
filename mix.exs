@@ -10,16 +10,18 @@ defmodule Mutatio.MixProject do
       elixir: "~> 1.18",
       description: "Fast, generic mutation testing for Elixir projects.",
       start_permanent: false,
-      preferred_cli_env: ["mutatio.run": :test],
+      preferred_cli_env: preferred_envs(),
       elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps(),
       dialyzer: [plt_add_apps: [:mix, :ex_unit], plt_local_path: "priv/plts"]
     ]
   end
 
-  def cli, do: [preferred_envs: ["mutatio.run": :test]]
+  def cli, do: [preferred_envs: preferred_envs()]
 
   def application, do: [extra_applications: [:logger, :crypto, :mix, :ex_unit]]
+
+  defp preferred_envs, do: ["mutatio.run": :test, "mutatio.baseline": :test]
 
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_env), do: ["lib"]

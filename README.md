@@ -8,7 +8,7 @@ serial coverage pass.
 
 The design is in [docs/SPEC.md](docs/SPEC.md). This repository currently
 implements the local core: mutators, worker VMs, per-test coverage, stable ids
-and `mix mutatio.run`.
+`mix mutatio.run`, a cache and `mix mutatio.baseline`.
 
 ## Requirements
 
@@ -22,12 +22,21 @@ older releases use `:cover`.
     end
 
     # mix.exs
-    def cli, do: [preferred_envs: ["mutatio.run": :test]]
+    def cli, do: [preferred_envs: ["mutatio.run": :test, "mutatio.baseline": :test]]
 
 Run it on one or more files or directories:
 
     MIX_ENV=test mix mutatio.run lib/my_app/pricing.ex
     MIX_ENV=test mix mutatio.run lib --workers 4 --format json --output tmp/mutatio.json
+
+Build the cache and a full report for the project:
+
+    MIX_ENV=test mix mutatio.baseline
+
+The report is saved as `report.json` in `cache_dir`. Coverage is measured for
+every compiled module, including those outside `paths`. `--budget MINUTES`
+stops starting new mutants after that time; the remaining ones are reported as
+indeterminate and the command exits with 2.
 
 ## Configuration
 
@@ -74,8 +83,7 @@ custom mutators.
 
 - No isolated mode: modules with compile-time dependents (macros, guards,
   structs, protocols) are recompiled in memory only.
-- The cache is not wired to a command yet. No baseline, gate or
-  equivalent-mutant detection yet.
+- No accepted-survivor file, gate or equivalent-mutant detection yet.
 - Literals inside patterns are not mutated.
 - Umbrella projects are not handled yet.
 - Coverage attribution relies on a synchronous hook installed in ExUnit's event

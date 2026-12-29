@@ -92,6 +92,9 @@ defmodule Mix.Tasks.Mutatio.Run do
   defp require_test_env(:test), do: :ok
   defp require_test_env(env), do: {:error, {:wrong_env, env}}
 
+  @doc false
+  def notify(event), do: progress(event)
+
   defp progress({:coverage, count}),
     do: log("Collecting per-test coverage for #{count} mutants...")
 

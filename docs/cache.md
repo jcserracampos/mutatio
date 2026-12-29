@@ -5,6 +5,7 @@ The cache lives in `cache_dir` (default `_build/mutatio_cache`).
 | file | content |
 |---|---|
 | `manifest.json` | `format`, `mutatio_version`, `commit`, `environment`, `coverage_backend`, `tests`, `verdicts`, `sha256` of the payload |
+| `report.json` | full report of the baseline |
 | `data.etf` | compressed Erlang term with the inventory, the per-test coverage map and the verdicts |
 
 Test file paths in the coverage map are relative to the project root. The

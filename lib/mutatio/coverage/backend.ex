@@ -57,12 +57,66 @@ defmodule Mutatio.Coverage.Backend do
     end
   end
 
+  @doc """
+  Instruments every module of a project that can be instrumented and returns
+  the ones that expose coverage.
+  """
+  @spec instrument_all(t(), [module()]) :: [module()]
+  def instrument_all(:native, modules) do
+    modules
+    |> Task.async_stream(&optional_binary/1, timeout: :infinity)
+    |> Enum.flat_map(fn {:ok, binaries} -> binaries end)
+    |> load_native_modules()
+  end
+
+  def instrument_all(:cover, modules) do
+    :cover |> instrument([]) |> cover_all(modules)
+  end
+
+  defp cover_all(:ok, modules), do: Enum.flat_map(modules, &optional_cover/1)
+
+  defp optional_binary(module) do
+    with {:ok, forms} <- Beam.forms(module),
+         {:ok, binary} <- compile_native(module, forms) do
+      [{module, binary}]
+    else
+      {:error, _reason} -> []
+    end
+  end
+
+  defp compile_native(module, forms),
+    do:
+      forms
+      |> :compile.forms([:line_coverage, :binary, :debug_info, :return_errors])
+      |> compiled(module)
+
+  defp compiled({:ok, module, binary}, module), do: {:ok, binary}
+  defp compiled(_error, module), do: {:error, module}
+
+  defp load_native_modules(binaries),
+    do: binaries |> load_native() |> observed(Enum.map(binaries, &elem(&1, 0)))
+
+  defp observed(:ok, modules), do: observable(:native, modules)
+
+  defp optional_cover(module),
+    do: :compile_beam |> cover_call([:code.which(module)]) |> optional(module)
+
+  defp optional({:ok, module}, module), do: [module]
+  defp optional({:error, _reason}, _module), do: []
+
   defp load_native(binaries) do
     binaries
     |> tap(fn _binaries -> code_call(:set_coverage_mode, [:line]) end)
     |> Enum.each(fn {module, binary} -> Beam.load(module, :code.which(module), binary) end)
     |> tap(fn :ok -> code_call(:set_coverage_mode, [:none]) end)
   end
+
+  @doc "Modules among those given to `instrument/2` that expose coverage."
+  @spec observable(t(), [module()]) :: [module()]
+  def observable(:native, modules),
+    do: Enum.filter(modules, &(code_call(:get_coverage_mode, [&1]) == :line))
+
+  def observable(:cover, modules), do: modules
 
   @doc "Lines instrumented for `module`."
   @spec lines(t(), module()) :: [pos_integer()]

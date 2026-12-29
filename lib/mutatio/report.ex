@@ -17,7 +17,15 @@ defmodule Mutatio.Report do
             flaky_tests: [],
             coverage_backend: nil,
             coverage_ms: 0,
-            duration_ms: 0
+            duration_ms: 0,
+            mode: :run,
+            commit: nil,
+            base: nil,
+            reused: 0,
+            executed: 0,
+            skipped: 0,
+            coverage_tests: 0,
+            warnings: []
 
   @type t :: %Report{}
 
@@ -64,8 +72,16 @@ defmodule Mutatio.Report do
         flaky_tests: Enum.map(report.flaky_tests, &Planner.label/1),
         coverage_backend: report.coverage_backend,
         coverage_ms: report.coverage_ms,
-        duration_ms: report.duration_ms
+        duration_ms: report.duration_ms,
+        mode: report.mode,
+        commit: report.commit,
+        base: report.base,
+        reused: report.reused,
+        executed: report.executed,
+        skipped: report.skipped,
+        coverage_tests: report.coverage_tests
       },
+      warnings: report.warnings,
       mutants: Enum.map(report.results, &result_map/1)
     }
   end
@@ -85,7 +101,8 @@ defmodule Mutatio.Report do
       covered_by: result.covered_by,
       killed_by: killer(result.killer),
       detail: result.detail,
-      duration_ms: result.duration_ms
+      duration_ms: result.duration_ms,
+      cached: Map.get(result, :cached, false)
     }
   end
 

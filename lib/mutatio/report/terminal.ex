@@ -9,7 +9,7 @@ defmodule Mutatio.Report.Terminal do
   def render(report) do
     @listed
     |> Enum.map(&section(&1, Report.with_verdict(report, &1)))
-    |> Enum.concat([summary(report)])
+    |> Enum.concat([summary(report), run_details(report), warnings(report.warnings)])
     |> IO.iodata_to_binary()
   end
 
@@ -55,6 +55,18 @@ defmodule Mutatio.Report.Terminal do
       "Time: #{seconds(report.duration_ms)} (coverage #{seconds(report.coverage_ms)})\n"
     ]
   end
+
+  defp run_details(%Report{mode: :run}), do: []
+
+  defp run_details(report) do
+    [
+      "Cache: #{report.reused} reused, #{report.executed} executed, #{report.skipped} skipped\n",
+      "Coverage measured for #{report.coverage_tests} tests\n"
+    ]
+  end
+
+  defp warnings([]), do: []
+  defp warnings(warnings), do: ["\nWarnings:\n", Enum.map(warnings, &["  ! ", &1, "\n"])]
 
   defp label(verdict), do: verdict |> Atom.to_string() |> String.replace("_", " ")
 
