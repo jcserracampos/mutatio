@@ -7,6 +7,7 @@ defmodule Mutatio do
   """
 
   alias Mutatio.{Config, Generator, Isolation, Planner, Report, Runner, Session, Workflow}
+  alias Mutatio.Worker.Suite
 
   @doc "Returns the library version."
   @spec version() :: String.t()
@@ -67,11 +68,22 @@ defmodule Mutatio do
 
   defp execute(request) do
     with :ok <- Isolation.ensure_started(),
+         :ok <- test_paths(request),
          {:ok, files} <- files(request),
          {:ok, generated} <- generate(files, request) do
       mutate(generated, request)
     end
   end
+
+  @doc false
+  def test_paths(%{root: root, config: config}) do
+    root
+    |> Suite.unmatched_paths(config.test_paths)
+    |> matched_paths()
+  end
+
+  defp matched_paths([]), do: :ok
+  defp matched_paths(paths), do: {:error, {:no_tests, paths}}
 
   @doc false
   def files(%{paths: [], config: config} = request), do: files(%{request | paths: config.paths})

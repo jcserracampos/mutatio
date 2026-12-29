@@ -23,7 +23,8 @@ defmodule Mutatio.Workflow do
   def report_path(cache_dir), do: Path.join(cache_dir, @report)
 
   def baseline(config, opts) do
-    with {:ok, session} <- :baseline |> Session.new(config, opts) |> Session.inventory(),
+    with {:ok, session} <-
+           :baseline |> Session.new(config, opts) |> Session.inventory() |> checked_test_paths(),
          {:ok, ready} <- Session.accepted(session),
          {:ok, files} <- Mutatio.files(ready),
          {:ok, generated} <- Session.generate(ready, files),
@@ -75,7 +76,8 @@ defmodule Mutatio.Workflow do
            :pr
            |> Session.new(config, opts)
            |> Map.put(:deadline, deadline(opts[:budget] || config.budget_minutes))
-           |> Session.inventory(),
+           |> Session.inventory()
+           |> checked_test_paths(),
          {:ok, ready} <- Session.accepted(session),
          {:ok, scoped} <- diff(ready, ref),
          {:ok, cache} <- scoped |> Session.cache_dir() |> Cache.read() do
@@ -343,4 +345,10 @@ defmodule Mutatio.Workflow do
       verdicts: Cache.verdicts(report.results)
     })
   end
+
+  defp checked_test_paths({:ok, session}) do
+    with :ok <- Mutatio.test_paths(session), do: {:ok, session}
+  end
+
+  defp checked_test_paths({:error, _reason} = error), do: error
 end

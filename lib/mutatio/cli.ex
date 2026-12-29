@@ -102,6 +102,9 @@ defmodule Mutatio.CLI do
     "Coverage collection failed (status #{status}):\n#{output}"
   end
 
+  def message({:no_tests, paths}, _task),
+    do: "These test_paths entries match no test file: #{Enum.join(paths, ", ")}."
+
   def message(:no_passing_tests, _task), do: "No test passed on the original code."
 
   def message({:unhealthy_suite, failed, total}, _task) do

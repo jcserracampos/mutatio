@@ -101,6 +101,10 @@ Optional `.mutatio.exs`:
 
 Keys reserved for later phases (`adapters`, `isolated`) are accepted and ignored.
 
+Each entry of `test_paths` is a directory, searched recursively, or a single
+`*_test.exs` file. A run, baseline or pull request check stops with exit code 2
+when an entry selects no test file, instead of silently running fewer tests.
+
 When `test_paths` points to a subdirectory such as `test/billing`, the closest
 `test_helper.exs` in that directory or one of its parents, up to the project
 root, is loaded. Set `test_helper` to load a specific file instead; a missing

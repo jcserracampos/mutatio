@@ -41,7 +41,14 @@ defmodule Mutatio.Worker.Suite do
   defp existing_helper(true, helper), do: [helper]
   defp existing_helper(false, helper), do: raise("test helper #{helper} does not exist")
 
-  defp nearest_helper(dir, root) do
+  defp nearest_helper(path, root) do
+    path |> File.regular?() |> helper_dir(path) |> nearest_helper_dir(root)
+  end
+
+  defp helper_dir(true, path), do: Path.dirname(path)
+  defp helper_dir(false, path), do: path
+
+  defp nearest_helper_dir(dir, root) do
     dir
     |> Path.join("test_helper.exs")
     |> File.exists?()
@@ -72,10 +79,34 @@ defmodule Mutatio.Worker.Suite do
 
   defp load_modules(filters, test_paths) do
     test_paths
-    |> Enum.flat_map(&Path.wildcard(Path.join(&1, "**/*_test.exs")))
+    |> Enum.flat_map(&test_files/1)
+    |> Enum.uniq()
     |> Kernel.ParallelCompiler.require(return_diagnostics: true)
     |> compiled()
     |> drain(filters)
+  end
+
+  @doc "Test files selected by one test path, which may be a directory or a test file."
+  @spec test_files(String.t()) :: [String.t()]
+  def test_files(path) do
+    path |> File.dir?() |> listed(path)
+  end
+
+  defp listed(true, dir), do: Path.wildcard(Path.join(dir, "**/*_test.exs"))
+
+  defp listed(false, path),
+    do: path |> String.ends_with?("_test.exs") |> test_file(path)
+
+  defp test_file(true, path), do: path |> File.regular?() |> existing(path)
+  defp test_file(false, _path), do: []
+
+  defp existing(true, path), do: [path]
+  defp existing(false, _path), do: []
+
+  @doc "Test paths that select no test file, relative to `root`."
+  @spec unmatched_paths(String.t(), [String.t()]) :: [String.t()]
+  def unmatched_paths(root, test_paths) do
+    Enum.filter(test_paths, &(root |> Path.join(&1) |> test_files() == []))
   end
 
   defp compiled({:ok, modules, _diagnostics}),
