@@ -48,11 +48,12 @@ Optional `.mutatio.exs`:
       partition: true,           # sets MIX_TEST_PARTITION to the worker number
       coverage_backend: :auto,   # or :cover
       confirm_kills: true,
+      cache_dir: "_build/mutatio_cache",
       flaky: ["MyAppTest test name"]
     ]
 
 Keys reserved for later phases (`adapters`, `isolated`, `budget_minutes`,
-`gate`, `baseline`, `cache_dir`) are accepted and ignored.
+`gate`, `baseline`) are accepted and ignored.
 
 Steps placed before `test` in the project's `test` alias (for example creating
 a database) run when each worker boots.
@@ -66,13 +67,15 @@ a database) run when each worker boots.
 - Score is `(killed + crashed) / (killed + crashed + survived)`.
 
 See [docs/report.md](docs/report.md) for the JSON format and
-`Mutatio.Mutator` for writing custom mutators.
+[docs/cache.md](docs/cache.md) for the cache, and `Mutatio.Mutator` for writing
+custom mutators.
 
 ## Current limitations
 
 - No isolated mode: modules with compile-time dependents (macros, guards,
   structs, protocols) are recompiled in memory only.
-- No cache, baseline, gate or equivalent-mutant detection yet.
+- The cache is not wired to a command yet. No baseline, gate or
+  equivalent-mutant detection yet.
 - Literals inside patterns are not mutated.
 - Umbrella projects are not handled yet.
 - Coverage attribution relies on a synchronous hook installed in ExUnit's event

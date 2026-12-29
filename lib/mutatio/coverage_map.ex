@@ -97,6 +97,11 @@ defmodule Mutatio.CoverageMap do
   defp unmapped([], lines, [_ | _]), do: lines
   defp unmapped(found, _lines, _spans), do: found
 
+  @doc "Instrumented lines that stand for the code a mutant changes."
+  @spec lines(t(), Mutant.t()) :: [pos_integer()]
+  def lines(%CoverageMap{lines: lines}, %Mutant{module: module} = mutant),
+    do: lines |> Map.get(module, []) |> mapped_lines(mutant)
+
   @spec failed(t()) :: [test_id()]
   def failed(%CoverageMap{tests: tests}),
     do: for({id, %{outcome: outcome}} <- tests, outcome != :passed, do: id)
@@ -105,7 +110,35 @@ defmodule Mutatio.CoverageMap do
   def duration_us(%CoverageMap{tests: tests}, ids),
     do: ids |> Enum.map(&Map.fetch!(tests, &1).duration_us) |> Enum.sum()
 
+  @doc "Every `{module, line}` each test executed."
+  @spec hits(t()) :: %{test_id() => [{module(), pos_integer()}]}
+  def hits(%CoverageMap{index: index}) do
+    for({location, ids} <- index, id <- ids, do: {id, location})
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
+
+  @doc "Records accepted by `new/2`."
+  @spec records(t()) :: [{map(), [{module(), pos_integer()}]}]
+  def records(%CoverageMap{tests: tests} = map) do
+    map |> hits() |> records(tests)
+  end
+
+  defp records(hits, tests),
+    do: Enum.map(tests, fn {id, summary} -> {summary, Map.get(hits, id, [])} end)
+
+  @doc "Marks tests that failed on a later clean run."
+  @spec put_failed(t(), [test_id()]) :: t()
+  def put_failed(%CoverageMap{tests: tests} = map, ids) do
+    %{map | tests: Map.new(tests, fn {id, summary} -> {id, fail(summary, id in ids)} end)}
+  end
+
+  defp fail(%{outcome: :passed} = summary, true), do: %{summary | outcome: :failed}
+  defp fail(summary, _failed), do: summary
+
   @doc "Compact serializable form."
   @spec to_term(t()) :: map()
   def to_term(%CoverageMap{} = map), do: Map.from_struct(map)
+
+  @spec from_term(map()) :: t()
+  def from_term(term), do: struct!(CoverageMap, term)
 end

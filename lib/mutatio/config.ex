@@ -7,7 +7,7 @@ defmodule Mutatio.Config do
   alias Mutatio.{Isolation, Mutators}
 
   @default_file ".mutatio.exs"
-  @future_keys [:adapters, :isolated, :budget_minutes, :gate, :baseline, :cache_dir]
+  @future_keys [:adapters, :isolated, :budget_minutes, :gate, :baseline]
 
   defstruct paths: ["lib"],
             ignore: [],
@@ -24,6 +24,7 @@ defmodule Mutatio.Config do
             coverage_backend: :auto,
             confirm_kills: true,
             flaky: [],
+            cache_dir: "_build/mutatio_cache",
             boot_timeout_ms: 300_000,
             compile_timeout_ms: 60_000,
             format: :terminal,
@@ -113,7 +114,8 @@ defmodule Mutatio.Config do
       ignore: is_list(config.ignore),
       test_paths: is_list(config.test_paths),
       exclude_tags: is_list(config.exclude_tags),
-      flaky: is_list(config.flaky)
+      flaky: is_list(config.flaky),
+      cache_dir: is_binary(config.cache_dir) and config.cache_dir != ""
     ]
     |> Enum.find(fn {_key, valid} -> not valid end)
     |> validated(config)
