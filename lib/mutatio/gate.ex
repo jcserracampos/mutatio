@@ -41,7 +41,13 @@ defmodule Mutatio.Gate do
 
   defp checks(settings, results) do
     [
-      {settings[:fail_on_survivor], check(survivors(results), "surviving mutant(s)"), false},
+      {settings[:fail_on_survivor], check(survivors(results, :changed), "surviving mutant(s)"),
+       false},
+      {false,
+       check(
+         survivors(results, :test),
+         "surviving mutant(s) on unchanged lines reopened by test changes"
+       ), true},
       {settings[:fail_on_uncovered_changed_line],
        check(uncovered(results, :changed), "uncovered changed line(s)"), true},
       {false, check(uncovered(results, :test), "line(s) no longer covered after test changes"),
@@ -49,10 +55,16 @@ defmodule Mutatio.Gate do
     ]
   end
 
-  defp survivors(results), do: for(%{verdict: :survived} = result <- results, do: result)
-
   # Scope `:test` marks mutants pulled in by an edited test rather than by an
   # edit of the line itself.
+  defp survivors(results, scope) do
+    for(
+      %{verdict: :survived} = result <- results,
+      Map.get(result, :scope, :changed) == scope,
+      do: result
+    )
+  end
+
   defp uncovered(results, scope) do
     for(
       %{verdict: :no_coverage, mutant: mutant} = result <- results,

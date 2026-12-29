@@ -162,6 +162,31 @@ defmodule Mutatio.GateTest do
                Gate.evaluate([r("a", :survived)], fail_on_survivor: false)
     end
 
+    test "reports survivors reopened by test changes as information" do
+      assert %Gate{status: :passed, failures: [], warnings: [warning]} =
+               gate =
+               Gate.evaluate(
+                 [
+                   Map.put(r("a", :survived), :scope, :test),
+                   Map.put(r("b", :survived), :scope, :test)
+                 ],
+                 []
+               )
+
+      assert warning =~ "reopened by test changes"
+      assert Gate.exit_code(gate, 0) == 0
+    end
+
+    test "still fails on a survivor on a changed line next to reopened ones" do
+      assert %Gate{status: :failed, failures: ["1 surviving mutant(s)"], warnings: [warning]} =
+               Gate.evaluate(
+                 [r("a", :survived), Map.put(r("b", :survived), :scope, :test)],
+                 []
+               )
+
+      assert warning =~ "reopened by test changes"
+    end
+
     test "warns once per uncovered line by default" do
       assert %Gate{status: :passed, warnings: ["1 uncovered changed line(s)"]} =
                Gate.evaluate([r("a", :no_coverage), r("b", :no_coverage)], Gate.defaults())
