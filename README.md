@@ -45,7 +45,7 @@ Check the committed changes of a branch:
 
 Only mutants touching lines changed since the merge base are evaluated. Lines
 that edited or deleted test files covered in the cached coverage are evaluated
-too. Without a usable cache the whole suite's coverage is measured and the
+too, following those lines through the diff when their file also changed. Without a usable cache the whole suite's coverage is measured and the
 current coverage of edited test files is used. The cache is never written by
 this command. Save `_build/mutatio_cache` on the default branch and restore it
 for pull request builds.

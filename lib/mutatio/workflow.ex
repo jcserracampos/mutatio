@@ -230,8 +230,20 @@ defmodule Mutatio.Workflow do
   defp before(session, nil),
     do: Scope.currently_covered(session.coverage, MapSet.new(session.changed))
 
-  defp before(session, cache),
-    do: Scope.previously_covered(cache, session.inventory, MapSet.new(session.changed))
+  defp before(session, cache) do
+    Scope.previously_covered(
+      cache,
+      session.inventory,
+      MapSet.new(session.changed),
+      cache.commit |> hunks(session.root)
+    )
+  end
+
+  defp hunks(nil, _root), do: nil
+  defp hunks(commit, root), do: root |> Git.hunks(commit) |> known_hunks()
+
+  defp known_hunks({:ok, hunks}), do: hunks
+  defp known_hunks({:error, _reason}), do: nil
 
   defp evaluate(session, cache, before) do
     with {:ok, generated} <- Session.generate(session, targets(session, before)) do

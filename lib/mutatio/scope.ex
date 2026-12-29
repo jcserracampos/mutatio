@@ -48,34 +48,74 @@ defmodule Mutatio.Scope do
     do: Map.drop(lines, old |> affected(new) |> MapSet.to_list())
 
   @doc """
-  Lines that tests in edited test files covered before the change, as
-  `{locations, modules}`. Locations in changed modules cannot be mapped onto
-  the new source, so those modules are taken whole.
+  Lines that tests in edited test files covered before the change, moved to
+  their current position. `hunks` maps files to the hunks between the cache and
+  HEAD; with `nil` every changed module is taken whole.
   """
-  def previously_covered(%{inventory: old, coverage: coverage}, new, edited) do
-    previous(
-      coverage,
-      old |> Inventory.changed_tests(new) |> MapSet.union(edited),
-      affected(old, new)
+  def previously_covered(%{inventory: old, coverage: coverage}, new, edited, hunks \\ nil) do
+    moved(
+      covered_by(coverage, old |> Inventory.changed_tests(new) |> MapSet.union(edited)),
+      %{changed: affected(old, new), old: old.modules, new: new.modules, hunks: hunks}
     )
   end
 
-  defp previous(coverage, tests, changed) do
-    for(
-      {{module, _line} = location, ids} <- coverage.index,
-      Enum.any?(ids, &MapSet.member?(tests, Map.fetch!(coverage.tests, &1).file)),
-      do: {MapSet.member?(changed, module), location}
-    )
-    |> Enum.split_with(&elem(&1, 0))
+  defp covered_by(coverage, tests) do
+    for {location, ids} <- coverage.index, touches_any?(coverage, ids, tests), do: location
+  end
+
+  defp touches_any?(coverage, ids, tests),
+    do:
+      MapSet.size(tests) > 0 and
+        Enum.any?(ids, &MapSet.member?(tests, Map.fetch!(coverage.tests, &1).file))
+
+  defp moved(locations, context) do
+    locations
+    |> Enum.flat_map(fn {module, line} ->
+      move(MapSet.member?(context.changed, module), module, line, context)
+    end)
+    |> Enum.split_with(&is_atom/1)
     |> split_previous()
   end
 
-  defp split_previous({whole, exact}) do
-    %{
-      whole: MapSet.new(whole, fn {_whole, {module, _line}} -> module end),
-      exact: MapSet.new(exact, &elem(&1, 1))
-    }
-  end
+  defp split_previous({whole, exact}), do: %{whole: MapSet.new(whole), exact: MapSet.new(exact)}
+
+  defp move(false, module, line, _context), do: [{module, line}]
+
+  defp move(true, module, line, context),
+    do:
+      shift(
+        Map.get(context.old, module),
+        Map.get(context.new, module),
+        context.hunks,
+        {module, line}
+      )
+
+  defp shift(_old, nil, _hunks, _location), do: []
+
+  defp shift(%{file: file}, %{file: file}, hunks, {module, line}) when is_map(hunks),
+    do: for(now <- [translate(line, Map.get(hunks, file, []))], now != nil, do: {module, now})
+
+  defp shift(_old, _new, _hunks, {module, _line}), do: [module]
+
+  @doc false
+  def translate(line, hunks), do: translate(line, hunks, 0)
+
+  defp translate(line, [], offset), do: line + offset
+
+  defp translate(line, [{old, 0, _new, _added} | _rest], offset) when line <= old,
+    do: line + offset
+
+  defp translate(line, [{old, count, _new, _added} | _rest], offset)
+       when count > 0 and line < old,
+       do: line + offset
+
+  # A rewritten line is either gone or selected as a changed line itself.
+  defp translate(line, [{old, count, _new, _added} | _rest], _offset)
+       when count > 0 and line < old + count,
+       do: nil
+
+  defp translate(line, [{_old, count, _new, added} | rest], offset),
+    do: translate(line, rest, offset + added - count)
 
   @doc "Lines currently covered by tests in `test_files`."
   def currently_covered(coverage, test_files) do

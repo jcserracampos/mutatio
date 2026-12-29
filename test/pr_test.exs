@@ -81,6 +81,11 @@ defmodule Mutatio.PrTest do
                root |> tap(&File.rm!(Path.join(&1, "test/other_test.exs"))) |> rerun(base, [])
     end
 
+    test "follows covered lines that moved", %{root: root, base: base} do
+      assert %{results: results} = root |> with_dead_code() |> moved_change()
+      assert Enum.map(results, &{&1.mutant.line, &1.scope}) == [{3, :test}, {4, :test}]
+    end
+
     test "cannot score when a test fails", %{root: root, base: base} do
       assert {:error, {:broken_tests, ["OtherTest test kind"]}} =
                root
@@ -172,6 +177,30 @@ defmodule Mutatio.PrTest do
 
   defp failed(_config, _options, _args),
     do: {:ok, Mutatio.Report.new([], %{gate: Gate.new(["no"], [], [])})}
+
+  defp with_dead_code(root) do
+    root
+    |> change(%{"lib/calc.ex" => dead_code()})
+    |> tap(&(&1 |> baseline(cache_dir: "out/moved") |> unwrap!()))
+  end
+
+  defp moved_change(root) do
+    moved_from(root, Git.head(root))
+  end
+
+  defp moved_from(root, base) do
+    pr(
+      root,
+      %{
+        "lib/calc.ex" => String.replace(dead_code(), "  def add", "  # moved\n  def add"),
+        "test/fixture_test.exs" => SampleProject.files()["test/fixture_test.exs"] <> "# edited\n"
+      },
+      base,
+      cache_dir: "out/moved"
+    )
+  end
+
+  defp dead_code, do: SampleProject.calc("  def never(a), do: a\n")
 
   defp settings(opts),
     do: config(Keyword.merge([mutators: [Mutatio.FixtureMutator], workers: 1], opts))
