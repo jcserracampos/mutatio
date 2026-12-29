@@ -6,7 +6,7 @@ defmodule Mutatio do
   ExUnit tests that cover it. Use `mix mutatio.run` from the command line.
   """
 
-  alias Mutatio.{Config, CoverageMap, Generator, Isolation, Planner, Report, Runner}
+  alias Mutatio.{Config, CoverageMap, Generator, Isolation, Planner, Report, Runner, Workflow}
 
   @doc "Returns the library version."
   @spec version() :: String.t()
@@ -25,6 +25,16 @@ defmodule Mutatio do
     |> request(config, opts)
     |> execute()
   end
+
+  @doc """
+  Measures coverage of the whole project, runs every mutant in scope and writes
+  the cache and the full report to the configured `cache_dir`.
+
+  The clean suite runs twice, and tests failing either time count as flaky.
+  Accepts the options of `run/3` plus `:budget` in minutes.
+  """
+  @spec baseline(Config.t(), keyword()) :: {:ok, Report.t()} | {:error, term()}
+  def baseline(%Config{} = config, opts \\ []), do: Workflow.baseline(config, opts)
 
   defp request(paths, config, opts) do
     %{
@@ -72,7 +82,8 @@ defmodule Mutatio do
   defp found([], paths), do: {:error, {:no_files, paths}}
   defp found(files, _paths), do: {:ok, files}
 
-  defp generate(files, request) do
+  @doc false
+  def generate(files, request) do
     files
     |> Enum.reduce_while({:ok, []}, &generate_one(&1, &2, request))
     |> reversed()

@@ -22,6 +22,11 @@ defmodule Mutatio.SuiteEvent do
   def ran?(%{state: {kind, _reason}}) when kind in [:excluded, :skipped], do: false
   def ran?(_test), do: true
 
+  @doc "The test file relative to the current directory."
+  @spec relative(summary()) :: summary()
+  def relative(%{file: file} = summary),
+    do: %{summary | file: Path.relative_to_cwd(file)}
+
   defp outcome(nil), do: :passed
   defp outcome({:excluded, _reason}), do: :excluded
   defp outcome({:skipped, _reason}), do: :excluded

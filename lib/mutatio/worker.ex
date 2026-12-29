@@ -107,6 +107,22 @@ defmodule Mutatio.Worker do
     |> keep(state)
   end
 
+  defp handle({:survey, request, modules, only}, state) do
+    state.suite
+    |> Suite.survey(Enum.filter(modules, &is_list(:code.which(&1))), request, only)
+    |> reply()
+    |> keep(state)
+  end
+
+  defp handle({:verify, ids, seed}, state) do
+    ids
+    |> Suite.run(seed, :infinity)
+    |> Enum.reject(&(&1.outcome == :passed))
+    |> Enum.map(& &1.id)
+    |> reply()
+    |> keep(state)
+  end
+
   defp handle({:evaluate, mutant, job}, state) do
     state
     |> warm()

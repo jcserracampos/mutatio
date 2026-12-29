@@ -79,6 +79,10 @@ defmodule Mutatio.FixtureProject do
     }
   end
 
+  def put!(root, files), do: populate(root, files)
+
+  def update!(root, files), do: root |> populate(files) |> compile!()
+
   defp populate(root, files) do
     tap(root, fn dir ->
       Enum.each(files, fn {path, content} -> write!(Path.join(dir, path), content) end)

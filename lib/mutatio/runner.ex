@@ -36,6 +36,44 @@ defmodule Mutatio.Runner do
     end
   end
 
+  @doc """
+  Measures coverage of a whole project. With `verify?` the tests that passed run
+  a second time in the same worker.
+  """
+  @spec survey(map(), [module()], term(), boolean()) ::
+          {:ok, CoverageMap.t(), atom()} | {:error, term()}
+  def survey(%{config: config} = context, modules, only, verify?) do
+    with :ok <- Isolation.ensure_started(),
+         {:ok, handle} <- Handle.boot(1, context) do
+      handle
+      |> Handle.request(
+        {:survey,
+         %{seed: config.seed, exclude: config.exclude_tags, backend: config.coverage_backend},
+         modules, only},
+        :infinity
+      )
+      |> coverage_result()
+      |> verify(verify?, handle, config.seed)
+      |> tap(fn _result -> Handle.stop(handle) end)
+    end
+  end
+
+  defp verify({:ok, coverage, backend}, true, handle, seed) do
+    handle
+    |> Handle.request(
+      {:verify, for({id, %{outcome: :passed}} <- coverage.tests, do: id), seed},
+      :infinity
+    )
+    |> verified(coverage, backend)
+  end
+
+  defp verify(result, _verify?, _handle, _seed), do: result
+
+  defp verified({:ok, failed}, coverage, backend),
+    do: {:ok, CoverageMap.put_failed(coverage, Enum.uniq(failed)), backend}
+
+  defp verified({:error, reason}, _coverage, _backend), do: {:error, {:coverage_failed, reason}}
+
   defp coverage_result({:ok, {:ok, %{records: records, lines: lines, backend: backend}}}) do
     {:ok, CoverageMap.new(records, lines), backend}
   end
@@ -49,7 +87,7 @@ defmodule Mutatio.Runner do
 
   def execute(context, jobs, progress) do
     with :ok <- Isolation.ensure_started(),
-         {:ok, queue} <- Queue.start_link(jobs, progress) do
+         {:ok, queue} <- Queue.start_link(jobs, progress, Map.get(context, :deadline)) do
       1..min(context.config.workers, length(jobs))
       |> Enum.map(&slot(&1, context, queue))
       |> Task.await_many(:infinity)
@@ -120,8 +158,11 @@ defmodule Mutatio.Runner do
   defp settle({elapsed, reply}, state, {mutant, job}, _retries) do
     reply
     |> outcome()
-    |> record(state, Planner.decided(mutant, nil, nil, job.covered_by), elapsed)
+    |> record(state, base(mutant, job), elapsed)
   end
+
+  defp base(mutant, job),
+    do: mutant |> Planner.decided(nil, nil, job.covered_by) |> Map.put(:key, Map.get(job, :key))
 
   @doc false
   def outcome({:ok, %{verdict: :retry}}),

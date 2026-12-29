@@ -2,6 +2,7 @@ defmodule Mutatio.Worker.Suite do
   @moduledoc false
 
   alias Mutatio.Coverage.{Backend, Barrier, Formatter}
+  alias Mutatio.SuiteEvent
   alias Mutatio.Worker.Collector
 
   @type selection :: {module(), atom()}
@@ -66,6 +67,37 @@ defmodule Mutatio.Worker.Suite do
     end
   end
 
+  @doc """
+  Records coverage over the modules of a whole project, optionally for a
+  selection of tests. `{:files, files, ids}` runs every test in `files` plus
+  the listed tests; `nil` runs everything.
+  """
+  @spec survey(map(), [module()], map(), term()) :: {:ok, map()} | {:error, term()}
+  def survey(suite, modules, %{seed: seed, exclude: exclude, backend: backend}, only) do
+    with {:ok, original} <- Barrier.install() do
+      suite
+      |> Map.put(:only, selection(suite, only))
+      |> survey(Backend.resolve(backend), modules, seed, exclude)
+      |> tap(fn _coverage -> Barrier.remove(original) end)
+      |> wrap()
+    end
+  end
+
+  defp survey(suite, backend, modules, seed, exclude),
+    do: recorded(:ok, suite, backend, Backend.instrument_all(backend, modules), seed, exclude)
+
+  defp selection(_suite, nil), do: nil
+
+  defp selection(suite, {:files, files, ids}) do
+    for module <- suite.modules,
+        test <- test_cases(module),
+        SuiteEvent.relative(SuiteEvent.summarize(test)).file in files,
+        into: MapSet.new(ids),
+        do: {module, test.name}
+  end
+
+  defp test_cases(module), do: module.__ex_unit__().tests
+
   defp wrap(value), do: {:ok, value}
 
   defp record(suite, backend, modules, seed, exclude_tags) do
@@ -84,13 +116,14 @@ defmodule Mutatio.Worker.Suite do
 
   defp run_recorded(suite, backend, modules, seed, exclude_tags) do
     suite.modules
+    |> chosen(Map.get(suite, :only))
     |> tap(fn _modules ->
       ExUnit.configure(
         formatters: [Formatter],
         mutatio_coverage: {backend, modules, self()},
         exclude: suite.exclude ++ exclude_tags,
         include: suite.include,
-        only_test_ids: nil,
+        only_test_ids: Map.get(suite, :only),
         max_cases: 1,
         max_failures: :infinity,
         repeat_until_failure: 0,
@@ -100,7 +133,16 @@ defmodule Mutatio.Worker.Suite do
     end)
     |> run_modules()
     |> collect(:mutatio_test, [])
+    |> Enum.map(fn {summary, hits} -> {SuiteEvent.relative(summary), hits} end)
   end
+
+  defp chosen(modules, nil), do: modules
+
+  defp chosen(modules, only) do
+    only |> MapSet.new(&elem(&1, 0)) |> keep(modules)
+  end
+
+  defp keep(wanted, modules), do: Enum.filter(modules, &MapSet.member?(wanted, &1))
 
   # ExUnit.run([]) would wait for nothing new; an empty selection is a no-op.
   defp run_modules([]), do: %{total: 0}
