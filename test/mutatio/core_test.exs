@@ -61,8 +61,8 @@ defmodule Mutatio.CoreTest do
     test "has the specified defaults" do
       assert {:ok, %Config{workers: workers, mutators: [_ | _]} = config} = Config.new([])
       assert workers == System.schedulers_online()
-      assert Config.timeout_ms(config, 100_000) == 2_000
-      assert Config.timeout_ms(config, 2_000_000) == 6_000
+      assert Config.timeout_ms(config, 100_000) == 20_000
+      assert Config.timeout_ms(config, 2_000_000) == 20_000
     end
 
     test "rejects invalid options" do
@@ -76,7 +76,7 @@ defmodule Mutatio.CoreTest do
 
     @tag :tmp_dir
     test "reads a file and applies overrides", %{tmp_dir: dir} do
-      assert {:ok, %Config{seed: 2, workers: 4, timeout: [floor_ms: 2_000, factor: 5]}} =
+      assert {:ok, %Config{seed: 2, workers: 4, timeout: [floor_ms: 20_000, factor: 5]}} =
                dir |> write("[workers: 4, seed: 1, timeout: [factor: 5]]") |> Config.load(seed: 2)
 
       assert {:error, {:unreadable_config, _path}} = dir |> write(":nope") |> Config.load()
@@ -141,7 +141,7 @@ defmodule Mutatio.CoreTest do
                  config
                )
 
-      assert %{stages: [[{T, :fast}, {T, :slow}]], timeout_ms: 2_000, covered_by: 2} = job
+      assert %{stages: [[{T, :fast}, {T, :slow}]], timeout_ms: 20_000, covered_by: 2} = job
     end
 
     test "honours configured flaky tests", %{coverage: coverage} do
@@ -303,5 +303,25 @@ defmodule Mutatio.CoreTest do
       spans: [span],
       fallback_spans: [span]
     })
+  end
+end
+
+defmodule Mutatio.TimeoutDefaultsTest do
+  use ExUnit.Case, async: true
+
+  alias Mutatio.Config
+
+  describe "timeout defaults" do
+    test "uses a floor that leaves room for setup_all, on_exit and worker contention" do
+      assert {:ok, config} = Config.new([])
+      assert config.timeout[:floor_ms] == 20_000
+      assert Config.timeout_ms(config, 100_000) == 20_000
+      assert Config.timeout_ms(config, 10_000_000) == 30_000
+    end
+
+    test "keeps the floor configurable" do
+      assert {:ok, config} = Config.new(timeout: [floor_ms: 2_000])
+      assert Config.timeout_ms(config, 100_000) == 2_000
+    end
   end
 end

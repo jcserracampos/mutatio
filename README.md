@@ -79,7 +79,7 @@ Optional `.mutatio.exs`:
       exclude_tags: [:integration],
       workers: :schedulers,
       seed: 0,
-      timeout: [factor: 3, floor_ms: 2_000],
+      timeout: [factor: 3, floor_ms: 20_000],
       literal_tables: :sample,   # or :all, :none, [above: 32, size: 16]
       recycle_every: :infinity,
       contamination_slack: 20,
@@ -112,6 +112,9 @@ a database) run when each worker boots.
 
 - A failure must happen twice to count as `killed`; otherwise it is `indeterminate`.
 - Each pass over the covering tests gets `max(floor_ms, factor * baseline duration)`.
+  The baseline duration only counts the tests themselves, so the default floor of
+  20 seconds leaves room for `setup_all`, `on_exit` and contention between workers.
+  Lower `floor_ms` to detect endless loops sooner.
 - A mutant that takes the worker VM down is `crashed` and counts as killed.
 - Tests that fail on the original code are listed as flaky and never kill mutants.
   Configured flaky tests stay excluded after `expires_on` and raise a warning.
