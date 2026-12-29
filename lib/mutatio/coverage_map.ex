@@ -1,0 +1,95 @@
+defmodule Mutatio.CoverageMap do
+  @moduledoc """
+  Maps each covered `{module, line}` to the tests that executed it.
+  """
+
+  alias __MODULE__
+  alias Mutatio.Mutant
+
+  defstruct tests: %{}, index: %{}, lines: %{}, excluded: 0
+
+  @type test_id :: {module(), atom()}
+  @type t :: %CoverageMap{
+          tests: %{test_id() => map()},
+          index: %{{module(), pos_integer()} => [test_id()]},
+          lines: %{module() => [pos_integer()]},
+          excluded: non_neg_integer()
+        }
+
+  @spec new([map()], %{module() => [pos_integer()]}) :: t()
+  def new(records, lines) do
+    records
+    |> Enum.reduce(%CoverageMap{lines: lines}, &add/2)
+    |> sort_index()
+  end
+
+  defp add({%{outcome: :excluded}, _hits}, map), do: %{map | excluded: map.excluded + 1}
+
+  defp add({%{id: id} = summary, hits}, map) do
+    %{
+      map
+      | tests: Map.update(map.tests, id, summary, &merge(&1, summary)),
+        index: Enum.reduce(hits, map.index, &index(&1, &2, id))
+    }
+  end
+
+  defp merge(previous, next) do
+    %{
+      previous
+      | duration_us: previous.duration_us + next.duration_us,
+        outcome: worst(previous.outcome, next.outcome)
+    }
+  end
+
+  defp worst(:passed, outcome), do: outcome
+  defp worst(outcome, _next), do: outcome
+
+  defp index(location, acc, id), do: Map.update(acc, location, [id], &[id | &1])
+
+  defp sort_index(map),
+    do: %{
+      map
+      | index: Map.new(map.index, fn {key, ids} -> {key, Enum.uniq(Enum.reverse(ids))} end)
+    }
+
+  @doc "Tests that executed the code a mutant changes."
+  @spec covering(t(), Mutant.t()) :: [test_id()]
+  def covering(%CoverageMap{} = map, %Mutant{module: module} = mutant) do
+    map.lines
+    |> Map.get(module, [])
+    |> mapped_lines(mutant)
+    |> Enum.flat_map(&Map.get(map.index, {module, &1}, []))
+    |> Enum.uniq()
+  end
+
+  defp mapped_lines(lines, mutant) do
+    lines
+    |> within(mutant.spans)
+    |> fallback(lines, mutant.fallback_spans)
+  end
+
+  defp within(lines, spans),
+    do: Enum.filter(lines, fn line -> Enum.any?(spans, &inside?(&1, line)) end)
+
+  defp inside?({first, last}, line), do: line >= first and line <= last
+
+  defp fallback([], lines, spans), do: lines |> within(spans) |> unmapped(lines, spans)
+  defp fallback(found, _lines, _spans), do: found
+
+  # The compiler may drop or move the lines of a one-line clause. When a span has
+  # no instrumented line at all, the whole module is the safe assumption.
+  defp unmapped([], lines, [_ | _]), do: lines
+  defp unmapped(found, _lines, _spans), do: found
+
+  @spec failed(t()) :: [test_id()]
+  def failed(%CoverageMap{tests: tests}),
+    do: for({id, %{outcome: outcome}} <- tests, outcome != :passed, do: id)
+
+  @spec duration_us(t(), [test_id()]) :: non_neg_integer()
+  def duration_us(%CoverageMap{tests: tests}, ids),
+    do: ids |> Enum.map(&Map.fetch!(tests, &1).duration_us) |> Enum.sum()
+
+  @doc "Compact serializable form."
+  @spec to_term(t()) :: map()
+  def to_term(%CoverageMap{} = map), do: Map.from_struct(map)
+end

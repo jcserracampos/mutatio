@@ -1,0 +1,133 @@
+defmodule Mutatio.Config do
+  @moduledoc """
+  Settings of a mutation run, read from `.mutatio.exs` and command line flags.
+  """
+
+  alias __MODULE__
+  alias Mutatio.{Isolation, Mutators}
+
+  @default_file ".mutatio.exs"
+  @future_keys [:adapters, :isolated, :budget_minutes, :gate, :baseline, :cache_dir]
+
+  defstruct paths: ["lib"],
+            ignore: [],
+            test_paths: ["test"],
+            mutators: [:core],
+            exclude_tags: [],
+            workers: :schedulers,
+            seed: 0,
+            timeout: [factor: 3, floor_ms: 2_000],
+            literal_tables: :sample,
+            recycle_every: :infinity,
+            contamination_slack: 20,
+            partition: true,
+            coverage_backend: :auto,
+            confirm_kills: true,
+            flaky: [],
+            boot_timeout_ms: 300_000,
+            compile_timeout_ms: 60_000,
+            format: :terminal,
+            output: nil,
+            reserved: []
+
+  @type t :: %Config{}
+
+  @doc "Loads a configuration file, if present, and applies overrides."
+  @spec load(String.t() | nil, keyword()) :: {:ok, t()} | {:error, term()}
+  def load(path, overrides \\ []) do
+    with :ok <- Isolation.ensure_started(),
+         {:ok, file_options} <- read(path) do
+      new(Keyword.merge(file_options, overrides))
+    end
+  end
+
+  defp read(nil), do: @default_file |> File.exists?() |> read_default()
+  defp read(path), do: path |> File.exists?() |> read_explicit(path)
+
+  defp read_default(true), do: read_explicit(true, @default_file)
+  defp read_default(false), do: {:ok, []}
+
+  defp read_explicit(true, path) do
+    [path] |> Isolation.call(&Isolation.eval_file/1) |> evaluated(path)
+  end
+
+  defp read_explicit(false, path), do: {:error, {:missing_config, path}}
+
+  defp evaluated({:ok, options}, path) when is_list(options) do
+    options |> Keyword.keyword?() |> keyword_options(options, path)
+  end
+
+  defp evaluated(_other, path), do: {:error, {:unreadable_config, path}}
+
+  defp keyword_options(true, options, _path), do: {:ok, options}
+  defp keyword_options(false, _options, path), do: {:error, {:unreadable_config, path}}
+
+  @doc "Validates options and builds a configuration."
+  @spec new(keyword()) :: {:ok, t()} | {:error, term()}
+  def new(options) do
+    with :ok <- known(options),
+         {:ok, mutators} <- Mutators.resolve(Keyword.get(options, :mutators, [:core])) do
+      options |> build(mutators) |> validate()
+    end
+  end
+
+  defp known(options) do
+    options
+    |> Keyword.keys()
+    |> Enum.reject(&(&1 in @future_keys or (&1 != :reserved and Map.has_key?(%Config{}, &1))))
+    |> unknown_keys()
+  end
+
+  defp unknown_keys([]), do: :ok
+  defp unknown_keys(keys), do: {:error, {:unknown_config, keys}}
+
+  defp build(options, mutators) do
+    options
+    |> Keyword.drop(@future_keys)
+    |> Keyword.put(:mutators, mutators)
+    |> Keyword.put(:reserved, Keyword.take(options, @future_keys))
+    |> Keyword.update(:timeout, %Config{}.timeout, &Keyword.merge(%Config{}.timeout, &1))
+    |> finalize()
+  end
+
+  defp finalize(options), do: options |> to_struct() |> with_workers()
+
+  defp to_struct(options), do: struct!(Config, options)
+
+  defp with_workers(%Config{workers: :schedulers} = config),
+    do: %{config | workers: System.schedulers_online()}
+
+  defp with_workers(config), do: config
+
+  defp validate(%Config{} = config) do
+    [
+      workers: positive?(config.workers),
+      seed: is_integer(config.seed) and config.seed >= 0,
+      recycle_every: config.recycle_every == :infinity or positive?(config.recycle_every),
+      timeout: positive_number?(config.timeout[:factor]) and positive?(config.timeout[:floor_ms]),
+      literal_tables:
+        config.literal_tables in [:all, :sample, :none] or is_list(config.literal_tables),
+      coverage_backend: config.coverage_backend in [:auto, :cover],
+      format: config.format in [:terminal, :json],
+      paths: is_list(config.paths),
+      ignore: is_list(config.ignore),
+      test_paths: is_list(config.test_paths),
+      exclude_tags: is_list(config.exclude_tags),
+      flaky: is_list(config.flaky)
+    ]
+    |> Enum.find(fn {_key, valid} -> not valid end)
+    |> validated(config)
+  end
+
+  defp validated(nil, config), do: {:ok, config}
+  defp validated({key, false}, _config), do: {:error, {:invalid_config, key}}
+
+  defp positive?(value), do: is_integer(value) and value > 0
+  defp positive_number?(value), do: is_number(value) and value > 0
+
+  @doc "Time limit in milliseconds for one pass over tests that take `duration_us`."
+  @spec timeout_ms(t(), non_neg_integer()) :: pos_integer()
+  def timeout_ms(%Config{timeout: timeout}, duration_us) do
+    max(timeout[:floor_ms], ceil(timeout[:factor] * duration_us / 1000))
+  end
+end

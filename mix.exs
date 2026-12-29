@@ -13,7 +13,7 @@ defmodule Mutatio.MixProject do
       preferred_cli_env: ["mutatio.run": :test],
       elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps(),
-      dialyzer: [plt_add_apps: [:mix, :ex_unit, :tools], plt_local_path: "priv/plts"]
+      dialyzer: [plt_add_apps: [:mix, :ex_unit], plt_local_path: "priv/plts"]
     ]
   end
 
