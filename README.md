@@ -127,3 +127,7 @@ See [docs/report.md](docs/report.md) for the JSON format and
     mix credo --strict
     mix dialyzer
     mix test
+
+## License
+
+Mutatio is released under the MIT License. See [LICENSE](LICENSE).
