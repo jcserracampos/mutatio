@@ -104,8 +104,30 @@ defmodule Mutatio.ScopeTest do
                [{"m1", :test}]
     end
 
-    test "takes a changed module whole" do
+    test "takes a changed module whole without hunks" do
       assert select(%{}, previous(cache(), both())) == [{"m1", :test}, {"m2", :test}]
+    end
+
+    test "moves previously covered lines through the diff" do
+      assert select(%{}, moved(%{"lib/sample.ex" => [{1, 0, 2, 1}]})) == [{"m2", :test}]
+      assert select(%{}, moved(%{})) == [{"m1", :test}]
+      assert select(%{}, moved(%{"lib/sample.ex" => [{2, 1, 2, 1}]})) == []
+      assert select(%{}, moved(nil)) == [{"m1", :test}, {"m2", :test}]
+    end
+
+    test "translates line numbers" do
+      assert Scope.translate(5, [{2, 3, 2, 0}]) == 2
+      assert Scope.translate(3, [{2, 3, 2, 0}]) == nil
+      assert Scope.translate(1, [{2, 3, 2, 0}]) == 1
+      assert Scope.translate(2, [{2, 0, 3, 4}]) == 2
+      assert Scope.translate(9, [{2, 0, 3, 4}, {8, 1, 12, 2}]) == 14
+    end
+
+    test "parses both sides of hunks" do
+      assert Git.parse_hunks(
+               "x\ndiff --git a b\n+++ b/a.ex\n@@ -3 +3 @@\n+++ b/z\n@@ -5,0 +6,2 @@ ctx\n"
+             ) ==
+               %{"a.ex" => [{3, 1, 3, 1}, {5, 0, 6, 2}]}
     end
 
     test "lists covered files" do
@@ -128,6 +150,8 @@ defmodule Mutatio.ScopeTest do
   end
 
   defp previous(cache, new), do: Scope.previously_covered(cache, new, MapSet.new())
+
+  defp moved(hunks), do: Scope.previously_covered(cache(), both(), MapSet.new(), hunks)
 
   defp none, do: %{whole: MapSet.new(), exact: MapSet.new()}
 

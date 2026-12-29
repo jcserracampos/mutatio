@@ -76,6 +76,48 @@ defmodule Mutatio.Git do
   defp range([start, count]), do: [{start, start + count - 1}]
   defp range([]), do: []
 
+  @doc "Hunks `{old_start, old_count, new_start, new_count}` per file between a commit and HEAD."
+  @spec hunks(Path.t(), String.t()) :: {:ok, %{String.t() => [tuple()]}} | {:error, term()}
+  def hunks(root, sha) do
+    with {:ok, _sha} <- commit(root, sha),
+         {:ok, diff} <- run(root, List.replace_at(diff_args(sha), -2, sha <> "..HEAD")) do
+      {:ok, parse_hunks(diff)}
+    end
+  end
+
+  @doc false
+  def parse_hunks(diff) do
+    diff
+    |> String.split("\n")
+    |> Enum.reduce({:header, %{}}, &parse_hunk/2)
+    |> elem(1)
+  end
+
+  defp parse_hunk("diff --git " <> _rest, {_file, acc}), do: {{:header, nil}, acc}
+
+  defp parse_hunk("+++ b/" <> file, {{:header, nil}, acc}),
+    do: {{:body, String.trim_trailing(file, "\t")}, acc}
+
+  defp parse_hunk("@@ -" <> hunk, {{:body, file}, acc}),
+    do: {{:body, file}, Map.update(acc, file, [hunk_sides(hunk)], &(&1 ++ [hunk_sides(hunk)]))}
+
+  defp parse_hunk(_line, state), do: state
+
+  defp hunk_sides(hunk) do
+    hunk
+    |> String.split(" ", parts: 3)
+    |> Enum.take(2)
+    |> Enum.flat_map(&side/1)
+    |> List.to_tuple()
+  end
+
+  defp side("+" <> new), do: side(new)
+
+  defp side(text), do: text |> String.split(",") |> Enum.map(&String.to_integer/1) |> counted()
+
+  defp counted([start]), do: [start, 1]
+  defp counted(both), do: both
+
   defp or_nil({:ok, sha}), do: sha
   defp or_nil({:error, _reason}), do: nil
 
