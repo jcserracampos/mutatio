@@ -19,7 +19,7 @@ defmodule Mutatio.Config do
             exclude_tags: [],
             workers: :schedulers,
             seed: 0,
-            timeout: [factor: 3, floor_ms: 2_000],
+            timeout: [factor: 3, floor_ms: 20_000],
             literal_tables: :sample,
             recycle_every: :infinity,
             contamination_slack: 20,
