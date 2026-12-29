@@ -10,6 +10,72 @@ defmodule Mutatio.Git do
   @spec head(Path.t()) :: String.t() | nil
   def head(root), do: root |> commit("HEAD") |> or_nil()
 
+  @spec merge_base(Path.t(), String.t()) :: {:ok, String.t()} | {:error, term()}
+  def merge_base(root, ref) do
+    with {:ok, sha} <- commit(root, ref) do
+      root |> run(["merge-base", sha, "HEAD"]) |> trimmed()
+    end
+  end
+
+  @doc "Every file touched since `ref`, including deleted ones."
+  @spec changed_files(Path.t(), String.t()) :: {:ok, [String.t()]} | {:error, term()}
+  def changed_files(root, ref) do
+    with {:ok, base} <- merge_base(root, ref),
+         {:ok, names} <-
+           run(root, ~w(diff --name-only -z --no-renames --relative) ++ [base, "HEAD", "--"]) do
+      {:ok, String.split(names, <<0>>, trim: true)}
+    end
+  end
+
+  @doc "Lines added or modified on the new side of each file since `ref`."
+  @spec changed_lines(Path.t(), String.t()) ::
+          {:ok, %{String.t() => [{pos_integer(), pos_integer()}]}} | {:error, term()}
+  def changed_lines(root, ref) do
+    with {:ok, sha} <- commit(root, ref),
+         {:ok, diff} <- run(root, diff_args(sha)) do
+      {:ok, parse(diff)}
+    end
+  end
+
+  defp diff_args(sha) do
+    ~w(diff --unified=0 --no-color --no-ext-diff --no-renames --relative --dst-prefix=b/ --src-prefix=a/) ++
+      [sha <> "...HEAD", "--"]
+  end
+
+  @doc false
+  def parse(diff) do
+    diff
+    |> String.split("\n")
+    |> Enum.reduce({nil, :header, %{}}, &parse_line/2)
+    |> elem(2)
+  end
+
+  defp parse_line("diff --git " <> _rest, {_file, _mode, acc}), do: {nil, :header, acc}
+
+  defp parse_line("+++ b/" <> file, {_old, :header, acc}) do
+    add(String.trim_trailing(file, "\t"), acc)
+  end
+
+  defp parse_line("@@ " <> hunk, {file, _mode, acc}) when is_binary(file),
+    do: {file, :hunk, acc |> Map.update!(file, &(hunk_range(hunk) ++ &1))}
+
+  defp parse_line(_line, state), do: state
+
+  defp add(file, acc), do: {file, :header, Map.put(acc, file, [])}
+
+  defp hunk_range(hunk) do
+    ~r/^-[\d,]+ \+(\d+)(?:,(\d+))? @@/
+    |> Regex.run(hunk, capture: :all_but_first)
+    |> Kernel.||([])
+    |> Enum.map(&String.to_integer/1)
+    |> range()
+  end
+
+  defp range([start]), do: [{start, start}]
+  defp range([_start, 0]), do: []
+  defp range([start, count]), do: [{start, start + count - 1}]
+  defp range([]), do: []
+
   defp or_nil({:ok, sha}), do: sha
   defp or_nil({:error, _reason}), do: nil
 

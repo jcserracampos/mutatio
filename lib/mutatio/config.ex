@@ -8,7 +8,7 @@ defmodule Mutatio.Config do
 
   @default_file ".mutatio.exs"
   @default_baseline ".mutatio/baseline.exs"
-  @future_keys [:adapters, :isolated, :budget_minutes]
+  @future_keys [:adapters, :isolated]
 
   defstruct paths: ["lib"],
             ignore: [],
@@ -28,6 +28,7 @@ defmodule Mutatio.Config do
             cache_dir: "_build/mutatio_cache",
             gate: [fail_on_survivor: true, fail_on_uncovered_changed_line: false],
             baseline: nil,
+            budget_minutes: 10,
             boot_timeout_ms: 300_000,
             compile_timeout_ms: 60_000,
             format: :terminal,
@@ -137,6 +138,7 @@ defmodule Mutatio.Config do
       test_paths: is_list(config.test_paths),
       exclude_tags: is_list(config.exclude_tags),
       gate: Gate.valid?(config.gate),
+      budget_minutes: positive_number?(config.budget_minutes),
       baseline: config.baseline == nil or is_binary(config.baseline),
       cache_dir: is_binary(config.cache_dir) and config.cache_dir != ""
     ]

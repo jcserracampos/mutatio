@@ -2,7 +2,7 @@ defmodule Mutatio.CLI do
   @moduledoc false
 
   alias Mix.Tasks.Mutatio.Run
-  alias Mutatio.Config
+  alias Mutatio.{Config, Gate}
   alias Mutatio.Report.{JSON, Terminal}
 
   @common [
@@ -58,6 +58,7 @@ defmodule Mutatio.CLI do
   defp check_budget(minutes) when minutes > 0, do: :ok
   defp check_budget(minutes), do: {:error, {:invalid_option, :budget, minutes}}
 
+  defp status(%{gate: %Gate{status: :failed}}), do: :failed
   defp status(%{skipped: 0}), do: :ok
   defp status(%{skipped: skipped}), do: {:incomplete, skipped}
 
@@ -76,6 +77,7 @@ defmodule Mutatio.CLI do
   end
 
   defp finish(:ok, _task), do: :ok
+  defp finish(:failed, _task), do: exit_code(:ok, 1)
 
   defp finish({:incomplete, skipped}, _task),
     do:
@@ -104,6 +106,14 @@ defmodule Mutatio.CLI do
 
   def message({:corrupt_cache, dir}, _task),
     do: "The cache in #{dir} is corrupt. Remove it or run mix mutatio.baseline again."
+
+  def message({:git_failed, args, output}, _task),
+    do: "git #{Enum.join(args, " ")} failed. #{output}"
+
+  def message(:missing_since, _task), do: "Pass the base ref with --since <ref>."
+
+  def message({:broken_tests, tests}, _task),
+    do: Enum.join(["These tests fail on the original code:" | tests], "\n  ")
 
   def message(reason, task), do: "#{task} failed: #{inspect(reason)}"
 end

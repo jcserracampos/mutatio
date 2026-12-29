@@ -8,6 +8,7 @@ defmodule Mutatio.BaselineTest do
   alias Mutatio.Runner.Queue
 
   @moduletag timeout: 120_000
+  @moduletag :capture_log
 
   setup_all do
     SampleProject.create!(%{"test/flaky_test.exs" => flaky_test()})

@@ -1,7 +1,7 @@
 defmodule Mutatio.Workflow do
   @moduledoc false
 
-  alias Mutatio.{Cache, Git, Session}
+  alias Mutatio.{Cache, CoverageMap, Flaky, Git, Planner, Scope, Session}
   alias Mutatio.Report.JSON
 
   @report "report.json"
@@ -56,6 +56,222 @@ defmodule Mutatio.Workflow do
       {:ok, report}
     end
   end
+
+  def pull_request(ref, config, opts) do
+    with {:ok, session} <-
+           :pr
+           |> Session.new(config, opts)
+           |> Map.put(:deadline, deadline(opts[:budget] || config.budget_minutes))
+           |> Session.inventory(),
+         {:ok, ready} <- Session.accepted(session),
+         {:ok, scoped} <- diff(ready, ref),
+         {:ok, cache} <- scoped |> Session.cache_dir() |> Cache.read() do
+      scoped |> source(cache, Cache.usable?(cache, scoped.inventory)) |> check()
+    end
+  end
+
+  defp deadline(minutes), do: Session.now() + round(minutes * 60_000)
+
+  defp diff(%{root: root} = session, ref) do
+    with {:ok, base} <- Git.merge_base(root, ref),
+         {:ok, lines} <- Git.changed_lines(root, ref),
+         {:ok, files} <- Git.changed_files(root, ref),
+         {:ok, in_scope} <- Mutatio.files(session) do
+      {:ok, Map.merge(session, %{base: base, lines: lines, changed: files, in_scope: in_scope})}
+    end
+  end
+
+  defp source(session, nil, false) do
+    {Session.warn(
+       session,
+       "No cache found; measuring all coverage. Run mix mutatio.baseline on the base branch."
+     ), nil}
+  end
+
+  defp source(session, _cache, false) do
+    {Session.warn(
+       session,
+       "The environment or shared code changed since the cache was built; ignoring it."
+     ), nil}
+  end
+
+  defp source(%{base: base} = session, %{commit: base} = cache, true), do: {session, cache}
+
+  defp source(session, cache, true) do
+    {Session.warn(
+       session,
+       "The cache was built at #{cache.commit || "an unknown commit"}, not at the merge base."
+     ), cache}
+  end
+
+  defp touches?(session, files),
+    do:
+      Enum.any?(Map.keys(session.lines), &(&1 in session.in_scope)) or
+        Enum.any?(files, &test_file?(&1, session.config.test_paths))
+
+  defp test_file?(file, test_paths),
+    do:
+      String.ends_with?(file, "_test.exs") and
+        Enum.any?(test_paths, &List.starts_with?(Path.split(file), Path.split(&1)))
+
+  defp check({session, cache}), do: session |> touches?(session.changed) |> check(session, cache)
+
+  defp check(false, session, cache) do
+    session
+    |> idle(cache)
+    |> finish([], [], %{})
+  end
+
+  defp check(true, session, cache) do
+    with {:ok, measured} <- cover(session, cache),
+         :ok <- intact(measured.fresh, session, cache),
+         :ok <- measured |> Map.fetch!(:coverage) |> Session.healthy?() |> health(:ok) |> okay() do
+      session |> idle_attrs() |> covered(measured) |> evaluate(cache)
+    end
+  end
+
+  defp idle(session, nil),
+    do:
+      session
+      |> idle_attrs()
+      |> Map.merge(%{coverage: CoverageMap.new([], %{}), backend: nil, coverage_ms: 0})
+
+  defp idle(session, cache),
+    do:
+      session
+      |> idle_attrs()
+      |> Map.merge(%{coverage: cache.coverage, backend: cache.backend, coverage_ms: 0})
+
+  defp idle_attrs(session),
+    do: %{session | attrs: %{base: session.base, commit: Git.head(session.root)}}
+
+  defp cover(session, nil) do
+    with {:ok, measured} <-
+           session
+           |> tap(& &1.progress.({:refresh, :all}))
+           |> Session.survey(nil, false) do
+      {:ok, Map.put(measured, :fresh, measured.coverage)}
+    end
+  end
+
+  defp cover(session, cache),
+    do: cache |> Scope.refresh(session.inventory) |> refresh(session, cache)
+
+  defp refresh({:files, [], []} = selection, session, cache) do
+    {:ok,
+     refreshed(cache, session, selection, %{
+       coverage: CoverageMap.new([], %{}),
+       backend: cache.backend,
+       coverage_ms: 0
+     })}
+  end
+
+  defp refresh(selection, session, cache) do
+    with {:ok, measured} <-
+           session
+           |> tap(& &1.progress.({:refresh, selection}))
+           |> Session.survey(selection, false) do
+      {:ok, refreshed(cache, session, selection, measured)}
+    end
+  end
+
+  defp refreshed(cache, session, selection, measured) do
+    measured
+    |> Map.put(:fresh, measured.coverage)
+    |> Map.put(:coverage, Scope.merge(cache, session.inventory, selection, measured.coverage))
+  end
+
+  defp intact(fresh, session, cache) do
+    fresh
+    |> CoverageMap.failed()
+    |> unexpected(known_flaky(cache), MapSet.new(session.config.flaky, &Flaky.label/1))
+    |> Enum.map(&Planner.label/1)
+    |> Enum.sort()
+    |> broken()
+  end
+
+  defp known_flaky(nil), do: MapSet.new()
+  defp known_flaky(cache), do: cache.coverage |> CoverageMap.failed() |> MapSet.new()
+
+  defp unexpected(failed, known, listed),
+    do:
+      Enum.reject(
+        failed,
+        &(MapSet.member?(known, &1) or MapSet.member?(listed, Planner.label(&1)))
+      )
+
+  defp broken([]), do: :ok
+  defp broken(tests), do: {:error, {:broken_tests, tests}}
+
+  defp covered(session, measured) do
+    session
+    |> Map.merge(measured)
+    |> Map.update!(:attrs, &Map.put(&1, :coverage_tests, map_size(measured.fresh.tests)))
+  end
+
+  defp okay({:ok, :ok}), do: :ok
+  defp okay(error), do: error
+
+  defp evaluate(session, cache), do: evaluate(session, cache, before(session, cache))
+
+  defp before(session, nil),
+    do: Scope.currently_covered(session.coverage, MapSet.new(session.changed))
+
+  defp before(session, cache),
+    do: Scope.previously_covered(cache, session.inventory, MapSet.new(session.changed))
+
+  defp evaluate(session, cache, before) do
+    with {:ok, generated} <- Session.generate(session, targets(session, before)) do
+      finish(
+        session,
+        generated,
+        Scope.select(generated, session.lines, before, session.coverage),
+        verdicts(cache)
+      )
+    end
+  end
+
+  # Stale baseline entries can only be detected against every mutant.
+  defp targets(%{accepted: accepted, in_scope: all}, _before) when map_size(accepted) > 0, do: all
+
+  defp targets(session, before) do
+    before
+    |> Scope.covered_files(session.inventory)
+    |> Enum.concat(Map.keys(session.lines))
+    |> MapSet.new()
+    |> only(session.in_scope)
+  end
+
+  defp only(wanted, all), do: Enum.filter(all, &MapSet.member?(wanted, &1))
+
+  defp verdicts(nil), do: %{}
+  defp verdicts(cache), do: cache.verdicts
+
+  defp finish(%{accepted: accepted} = session, [], selected, cached)
+       when map_size(accepted) > 0 do
+    with {:ok, generated} <- Session.generate(session, session.in_scope) do
+      conclude(session, generated, selected, cached)
+    end
+  end
+
+  defp finish(session, generated, selected, cached),
+    do: conclude(session, generated, selected, cached)
+
+  defp conclude(session, generated, selected, cached) do
+    session
+    |> Session.known(generated)
+    |> Map.put(:scopes, Map.new(selected, fn {mutant, scope} -> {mutant.id, scope} end))
+    |> run_selected(Enum.map(selected, &elem(&1, 0)), generated, cached)
+  end
+
+  defp run_selected(session, mutants, generated, cached),
+    do: mutants |> MapSet.new(& &1.file) |> used(generated) |> run_used(session, mutants, cached)
+
+  defp used(files, generated),
+    do: Enum.filter(generated, fn {source, _mutants} -> MapSet.member?(files, source.file) end)
+
+  defp run_used(generated, session, mutants, cached),
+    do: Session.evaluate(session, generated, mutants, cached)
 
   defp save(session, report) do
     with :ok <- session |> cache(report) |> Cache.write(Session.cache_dir(session)) do
