@@ -6,7 +6,7 @@ defmodule Mutatio do
   ExUnit tests that cover it. Use `mix mutatio.run` from the command line.
   """
 
-  alias Mutatio.{Config, CoverageMap, Generator, Isolation, Planner, Report, Runner, Workflow}
+  alias Mutatio.{Config, Generator, Isolation, Planner, Report, Runner, Session, Workflow}
 
   @doc "Returns the library version."
   @spec version() :: String.t()
@@ -145,23 +145,24 @@ defmodule Mutatio do
   defp run_planned({_ms, {:error, reason}}, _context, _mutants, _request), do: {:error, reason}
 
   defp run_planned({coverage_ms, {:ok, coverage, backend}}, context, mutants, request) do
-    %{
-      coverage: coverage,
-      coverage_ms: coverage_ms,
-      backend: backend,
-      flaky: Planner.flaky(coverage, request.config)
-    }
-    |> health(map_size(coverage.tests))
-    |> planned(context, mutants, request)
+    coverage
+    |> Session.usable(request.config)
+    |> planned(
+      %{
+        coverage: coverage,
+        coverage_ms: coverage_ms,
+        backend: backend,
+        flaky: Planner.flaky(coverage, request.config)
+      },
+      context,
+      mutants,
+      request
+    )
   end
 
-  defp health(%{coverage: coverage} = baseline, total) do
-    {length(CoverageMap.failed(coverage)) < total, baseline}
-  end
+  defp planned({:error, _reason} = error, _baseline, _context, _mutants, _request), do: error
 
-  defp planned({false, _baseline}, _context, _mutants, _request), do: {:error, :no_passing_tests}
-
-  defp planned({true, baseline}, context, mutants, request) do
+  defp planned(:ok, baseline, context, mutants, request) do
     mutants
     |> Planner.plan(baseline.coverage, request.config)
     |> execute_plan(context, baseline, request)

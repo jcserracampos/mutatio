@@ -6,6 +6,7 @@ defmodule Mutatio.Session do
     Baseline,
     Cache,
     Config,
+    CoverageMap,
     Flaky,
     Gate,
     Inventory,
@@ -91,6 +92,31 @@ defmodule Mutatio.Session do
 
   def healthy?(coverage),
     do: Enum.any?(coverage.tests, fn {_id, test} -> test.outcome == :passed end)
+
+  @doc """
+  Checks that the original suite is usable: at least one test passes and the
+  share of tests failing or flaky on the original code stays within
+  `max_unhealthy_share`.
+  """
+  def usable(coverage, %Config{} = config) do
+    coverage
+    |> healthy?()
+    |> usable(coverage, config)
+  end
+
+  defp usable(false, _coverage, _config), do: {:error, :no_passing_tests}
+
+  defp usable(true, coverage, config) do
+    coverage
+    |> CoverageMap.failed()
+    |> length()
+    |> unhealthy(map_size(coverage.tests), config.max_unhealthy_share)
+  end
+
+  defp unhealthy(failed, total, share) when failed > total * share,
+    do: {:error, {:unhealthy_suite, failed, total}}
+
+  defp unhealthy(_failed, _total, _share), do: :ok
 
   @doc "Runs `mutants` against the coverage in `session`, reusing cached kills."
   def evaluate(%{config: config, coverage: coverage} = session, generated, mutants, cached) do

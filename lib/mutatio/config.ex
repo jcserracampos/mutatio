@@ -13,6 +13,8 @@ defmodule Mutatio.Config do
   defstruct paths: ["lib"],
             ignore: [],
             test_paths: ["test"],
+            test_helper: nil,
+            max_unhealthy_share: 0.25,
             mutators: [:core],
             exclude_tags: [],
             workers: :schedulers,
@@ -136,6 +138,8 @@ defmodule Mutatio.Config do
       paths: is_list(config.paths),
       ignore: is_list(config.ignore),
       test_paths: is_list(config.test_paths),
+      test_helper: config.test_helper == nil or is_binary(config.test_helper),
+      max_unhealthy_share: share?(config.max_unhealthy_share),
       exclude_tags: is_list(config.exclude_tags),
       gate: Gate.valid?(config.gate),
       budget_minutes: positive_number?(config.budget_minutes),
@@ -148,6 +152,8 @@ defmodule Mutatio.Config do
 
   defp validated(nil, config), do: {:ok, config}
   defp validated({key, false}, _config), do: {:error, {:invalid_config, key}}
+
+  defp share?(value), do: is_number(value) and value >= 0 and value <= 1
 
   defp positive?(value), do: is_integer(value) and value > 0
   defp positive_number?(value), do: is_number(value) and value > 0

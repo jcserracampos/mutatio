@@ -72,7 +72,7 @@ defmodule Mutatio.Worker do
   defp start_suite(config, sources) do
     %Worker{
       config: config,
-      suite: Suite.load(config.test_paths),
+      suite: Suite.load(config.test_paths, Map.get(config, :test_helper)),
       sources: Map.new(sources, &prepare_source/1)
     }
   end

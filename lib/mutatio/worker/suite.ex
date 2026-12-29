@@ -8,25 +8,61 @@ defmodule Mutatio.Worker.Suite do
   @type selection :: {module(), atom()}
 
   @doc "Loads the test helper and test files. Returns the test modules and project filters."
-  @spec load([String.t()]) :: %{
+  @spec load([String.t()], String.t() | nil) :: %{
           modules: [module()],
           exclude: list(),
           include: list(),
           timeout: timeout()
         }
-  def load(test_paths) do
+  def load(test_paths, test_helper \\ nil) do
     test_paths
     |> tap(fn _paths -> ExUnit.start(autorun: false) end)
-    |> Enum.each(&require_helper/1)
+    |> helpers(test_helper)
+    |> Enum.each(&Code.require_file/1)
     |> loaded(filters())
     |> load_modules(test_paths)
   end
 
-  defp require_helper(path), do: path |> Path.join("test_helper.exs") |> require_existing()
+  @doc """
+  Helper files to load: the configured one, or for each test path the closest
+  `test_helper.exs` in the path or one of its parents, up to the project root.
+  """
+  @spec helpers([String.t()], String.t() | nil) :: [String.t()]
+  def helpers(_test_paths, helper) when is_binary(helper) do
+    helper |> File.exists?() |> existing_helper(helper)
+  end
 
-  defp require_existing(file), do: file |> File.exists?() |> require_if_present(file)
-  defp require_if_present(true, file), do: Code.require_file(file)
-  defp require_if_present(false, _file), do: nil
+  def helpers(test_paths, nil) do
+    test_paths
+    |> Enum.flat_map(&nearest_helper(Path.expand(&1), File.cwd!()))
+    |> Enum.uniq()
+  end
+
+  defp existing_helper(true, helper), do: [helper]
+  defp existing_helper(false, helper), do: raise("test helper #{helper} does not exist")
+
+  defp nearest_helper(dir, root) do
+    dir
+    |> Path.join("test_helper.exs")
+    |> File.exists?()
+    |> found_helper(dir, root)
+  end
+
+  defp found_helper(true, dir, _root), do: [Path.join(dir, "test_helper.exs")]
+  defp found_helper(false, root, root), do: []
+
+  defp found_helper(false, dir, root) do
+    dir |> Path.dirname() |> within(dir, root) |> nearest_parent(root)
+  end
+
+  defp within(parent, dir, _root) when parent == dir, do: nil
+  defp within(parent, _dir, root), do: parent |> String.starts_with?(root) |> keep(parent)
+
+  defp keep(true, parent), do: parent
+  defp keep(false, _parent), do: nil
+
+  defp nearest_parent(nil, _root), do: []
+  defp nearest_parent(parent, root), do: nearest_helper(parent, root)
 
   defp filters do
     ExUnit.configuration() |> Map.new() |> Map.take([:exclude, :include, :timeout])
@@ -139,10 +175,10 @@ defmodule Mutatio.Worker.Suite do
   defp chosen(modules, nil), do: modules
 
   defp chosen(modules, only) do
-    only |> MapSet.new(&elem(&1, 0)) |> keep(modules)
+    only |> MapSet.new(&elem(&1, 0)) |> keep_modules(modules)
   end
 
-  defp keep(wanted, modules), do: Enum.filter(modules, &MapSet.member?(wanted, &1))
+  defp keep_modules(wanted, modules), do: Enum.filter(modules, &MapSet.member?(wanted, &1))
 
   # ExUnit.run([]) would wait for nothing new; an empty selection is a no-op.
   defp run_modules([]), do: %{total: 0}

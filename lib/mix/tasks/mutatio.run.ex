@@ -149,5 +149,9 @@ defmodule Mix.Tasks.Mutatio.Run do
   end
 
   def message(:no_passing_tests), do: "No test passed on the original code."
+
+  def message({:unhealthy_suite, _failed, _total} = reason),
+    do: Mutatio.CLI.message(reason, "mutatio.run")
+
   def message(reason), do: "mutatio.run failed: #{inspect(reason)}"
 end
