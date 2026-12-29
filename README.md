@@ -8,8 +8,8 @@ serial coverage pass.
 
 The design is in [docs/SPEC.md](docs/SPEC.md). This repository currently
 implements the local core: mutators, worker VMs, per-test coverage, stable ids
-`mix mutatio.run`, a cache, `mix mutatio.baseline`
-and `mix mutatio.pr`.
+`mix mutatio.run`, a cache, `mix mutatio.baseline`,
+`mix mutatio.pr` and `mix mutatio.report`.
 
 ## Requirements
 
@@ -23,7 +23,7 @@ older releases use `:cover`.
     end
 
     # mix.exs
-    def cli, do: [preferred_envs: ["mutatio.run": :test, "mutatio.baseline": :test, "mutatio.pr": :test]]
+    def cli, do: [preferred_envs: ["mutatio.run": :test, "mutatio.baseline": :test, "mutatio.pr": :test, "mutatio.report": :test]]
 
 Run it on one or more files or directories:
 
@@ -49,6 +49,12 @@ too. Without a usable cache the whole suite's coverage is measured and the
 current coverage of edited test files is used. The cache is never written by
 this command. Save `_build/mutatio_cache` on the default branch and restore it
 for pull request builds.
+
+Merge and evaluate saved JSON reports:
+
+    MIX_ENV=test mix mutatio.report part1.json part2.json
+
+Without paths it evaluates the report of the last baseline.
 
 | exit code | meaning |
 |---|---|

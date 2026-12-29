@@ -21,7 +21,13 @@ defmodule Mutatio.MixProject do
 
   def application, do: [extra_applications: [:logger, :crypto, :mix, :ex_unit]]
 
-  defp preferred_envs, do: ["mutatio.run": :test, "mutatio.baseline": :test, "mutatio.pr": :test]
+  defp preferred_envs,
+    do: [
+      "mutatio.run": :test,
+      "mutatio.baseline": :test,
+      "mutatio.pr": :test,
+      "mutatio.report": :test
+    ]
 
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_env), do: ["lib"]

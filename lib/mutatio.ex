@@ -46,6 +46,13 @@ defmodule Mutatio do
   def pull_request(ref, %Config{} = config, opts \\ []),
     do: Workflow.pull_request(ref, config, opts)
 
+  @doc """
+  Merges JSON reports and applies the gate with the given settings. Without
+  paths the report of the last baseline is used.
+  """
+  @spec report([Path.t()], Config.t(), keyword()) :: {:ok, Report.t()} | {:error, term()}
+  def report(paths, %Config{} = config, opts \\ []), do: Workflow.report(paths, config, opts)
+
   defp request(paths, config, opts) do
     %{
       paths: paths,

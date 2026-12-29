@@ -1,8 +1,21 @@
 defmodule Mutatio.Workflow do
   @moduledoc false
 
-  alias Mutatio.{Cache, CoverageMap, Flaky, Git, Planner, Scope, Session}
-  alias Mutatio.Report.JSON
+  alias Mutatio.{
+    Baseline,
+    Cache,
+    CoverageMap,
+    Fields,
+    Flaky,
+    Gate,
+    Git,
+    Planner,
+    Report,
+    Scope,
+    Session
+  }
+
+  alias Mutatio.Report.{Decoder, JSON}
 
   @report "report.json"
 
@@ -272,6 +285,39 @@ defmodule Mutatio.Workflow do
 
   defp run_used(generated, session, mutants, cached),
     do: Session.evaluate(session, generated, mutants, cached)
+
+  def report(paths, config, opts) do
+    with {:ok, session} <- :report |> Session.new(config, opts) |> Session.accepted(),
+         {:ok, reports} <- session |> inputs(paths) |> Fields.map_ok(&Decoder.read/1),
+         {:ok, merged} <- Decoder.merge(reports) do
+      {:ok,
+       regate(merged, merged.results |> Baseline.accept(session.accepted, session.today), session)}
+    end
+  end
+
+  defp inputs(session, []), do: [session |> Session.cache_dir() |> report_path()]
+  defp inputs(_session, paths), do: paths
+
+  defp regate(report, results, session) do
+    Report.new(
+      results,
+      report
+      |> Map.from_struct()
+      |> Map.put(
+        :gate,
+        Gate.evaluate(results, session.config.gate, blockers(report.gate, session))
+      )
+      |> Map.update!(
+        :warnings,
+        &Enum.uniq(&1 ++ Flaky.warnings(session.config.flaky, session.today))
+      )
+    )
+  end
+
+  defp blockers(nil, session), do: Baseline.blocking(session.accepted, session.today)
+
+  defp blockers(%{blockers: recorded}, session),
+    do: Enum.uniq(recorded ++ Baseline.blocking(session.accepted, session.today))
 
   defp save(session, report) do
     with :ok <- session |> cache(report) |> Cache.write(Session.cache_dir(session)) do

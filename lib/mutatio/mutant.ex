@@ -15,6 +15,7 @@ defmodule Mutatio.Mutant do
     :description,
     :original,
     :mutated,
+    label: nil,
     path: [],
     spans: [],
     fallback_spans: [],
@@ -38,7 +39,8 @@ defmodule Mutatio.Mutant do
           spans: [span()],
           fallback_spans: [span()],
           reach_spans: [span()],
-          edits: [{[non_neg_integer()], Macro.t()}]
+          edits: [{[non_neg_integer()], Macro.t()}],
+          label: String.t() | nil
         }
 
   @spec new(map()) :: t()
@@ -52,6 +54,8 @@ defmodule Mutatio.Mutant do
 
   @doc "Human readable location."
   @spec location(t()) :: String.t()
+  def location(%Mutant{label: label}) when is_binary(label), do: label
+
   def location(%Mutant{function: {:attribute, name}, module: module}),
     do: "#{inspect(module)}.@#{name}"
 
