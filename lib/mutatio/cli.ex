@@ -5,6 +5,13 @@ defmodule Mutatio.CLI do
   alias Mutatio.{Config, Gate}
   alias Mutatio.Report.{JSON, Terminal}
 
+  @connection_errors [
+    "too many clients",
+    "too_many_connections",
+    "remaining connection slots",
+    "connection not available"
+  ]
+
   @common [
     workers: :integer,
     seed: :integer,
@@ -94,8 +101,17 @@ defmodule Mutatio.CLI do
   def message({:wrong_env, env}, task),
     do: "#{task} must run in the test environment (got #{env}). Use MIX_ENV=test mix #{task}."
 
-  def message({:worker_boot_failed, {:error, {:exited, status, output}}}, _task) do
-    "A worker failed to boot (status #{status}):\n#{output}"
+  def message({:worker_boot_failed, index, {:error, {:exited, status, output}}}, _task) do
+    "Worker #{index} failed to boot (status #{status}):
+#{output}" <> connection_hint(output)
+  end
+
+  def message({:worker_boot_failed, index, {:error, :timeout}}, _task) do
+    "Worker #{index} failed to boot: it did not become ready before boot_timeout_ms."
+  end
+
+  def message({:worker_boot_failed, index, reason}, _task) do
+    "Worker #{index} failed to boot: #{inspect(reason)}"
   end
 
   def message({:coverage_failed, {:exited, status, output}}, _task) do
@@ -129,4 +145,16 @@ defmodule Mutatio.CLI do
 
   def message({:invalid_report, path, reason}, _task), do: "Invalid report #{path}: #{reason}"
   def message(reason, task), do: "#{task} failed: #{inspect(reason)}"
+
+  defp connection_hint(output) do
+    output |> String.contains?(@connection_errors) |> connection_hint(output)
+  end
+
+  defp connection_hint(true, _output) do
+    "
+The database refused or delayed connections. Reduce workers, lower the pool size " <>
+      "of each repository, or raise max_connections on the database."
+  end
+
+  defp connection_hint(false, _output), do: ""
 end

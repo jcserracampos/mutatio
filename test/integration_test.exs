@@ -106,7 +106,7 @@ defmodule Mutatio.IntegrationTest do
     end
 
     test "reports a worker that fails to boot" do
-      assert {:error, {:worker_boot_failed, _reason}} =
+      assert {:error, {:worker_boot_failed, _index, _reason}} =
                variant(%{"test/test_helper.exs" => "raise \"boom\"\n"}, [])
     end
 
