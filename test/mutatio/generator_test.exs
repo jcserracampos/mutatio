@@ -180,3 +180,73 @@ defmodule Mutatio.GeneratorTest do
     source |> Generator.generate("a.ex") |> elem(2) |> Enum.map(& &1.id)
   end
 end
+
+defmodule Mutatio.LiteralInFormPositionTest do
+  use ExUnit.Case, async: true
+
+  alias Mutatio.{AST, Generator, Mutant}
+
+  @source ~S"""
+  defmodule Ledger do
+    def total(rows), do: rows |> lookup(:rates).factor |> Kernel.+(1)
+
+    def label(rows), do: rows |> lookup(:names).title |> String.upcase()
+
+    def lookup(key), do: %{factor: key, title: "t"}
+
+    def plain(a, b), do: a + b
+  end
+  """
+
+  describe "literals in function position" do
+    test "plain/1 decodes literals inside the called expression" do
+      assert {:ok, ast} = AST.parse("lookup(:rates).factor", "a.ex")
+
+      assert {{:., _, [{:lookup, _, [:rates]}, :factor]}, [no_parens: true, line: 1], []} =
+               AST.plain(ast)
+    end
+
+    test "normalize/1 decodes literals inside the called expression" do
+      assert {:ok, ast} = AST.parse("lookup(:rates).factor", "a.ex")
+
+      assert {{:., [], [{:lookup, [], [:rates]}, :factor]}, [], []} = AST.normalize(ast)
+    end
+
+    test "every mutant of a module calling a field of a call compiles" do
+      assert {:ok, source, [_ | _] = mutants} = Generator.generate(@source, "lib/ledger.ex")
+
+      failures =
+        for mutant <- mutants,
+            {:error, reason} <- [compile(Mutant.apply(mutant, source.ast))],
+            do: {mutant.mutator_id, mutant.original, reason}
+
+      assert failures == []
+    end
+  end
+
+  defp compile(ast) do
+    ast
+    |> AST.plain()
+    |> then(
+      &spawn_monitor(fn -> &1 |> Code.compile_quoted("lib/ledger.ex") |> purged() |> exit() end)
+    )
+    |> await_compile()
+  end
+
+  defp await_compile({_pid, ref}) do
+    receive do
+      {:DOWN, ^ref, :process, _pid, :ok} -> :ok
+      {:DOWN, ^ref, :process, _pid, reason} -> {:error, inspect(reason)}
+    end
+  end
+
+  defp purged(modules) do
+    Enum.each(modules, fn {module, _binary} -> purge(module) end)
+    :ok
+  end
+
+  defp purge(module) do
+    :code.purge(module)
+    :code.delete(module)
+  end
+end
