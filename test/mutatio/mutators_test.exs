@@ -162,8 +162,29 @@ defmodule Mutatio.MutatorsTest do
       assert "a" |> canon() |> produced?(FunctionCall, :expr, "String.trim(a)")
     end
 
+    test "FunctionCall rewrites a call whose name starts with one underscore" do
+      assert "_combine(b, a)" |> canon() |> produced?(FunctionCall, :expr, "_combine(a, b)")
+    end
+
     test "FunctionCall rewrites combine(a, b)" do
       assert "combine(b, a)" |> canon() |> produced?(FunctionCall, :expr, "combine(a, b)")
+    end
+
+    test "FunctionCall ignores blocks of statements" do
+      assert {:ok, block} = AST.parse("x = a + 1\ny = a * 2\nx + y", "b.ex")
+      assert [] = FunctionCall.mutate(block, %{position: :expr})
+    end
+
+    test "FunctionCall ignores module aliases" do
+      assert {:ok, aliases} = AST.parse("Billing.Invoices.Line", "b.ex")
+      assert [] = FunctionCall.mutate(aliases, %{position: :expr})
+    end
+
+    test "FunctionCall ignores the current module" do
+      assert [] =
+               FunctionCall.mutate({:__MODULE__, [], [{:a, [], nil}, {:b, [], nil}]}, %{
+                 position: :expr
+               })
     end
   end
 

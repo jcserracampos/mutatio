@@ -45,10 +45,14 @@ defmodule Mutatio.Mutators.FunctionCall do
   defp local_swap(true, {name, _meta} = call, args), do: swap(call, name, args)
   defp local_swap(false, _call, _args), do: []
 
+  # Forms such as __block__, __aliases__ and __MODULE__ are identifiers to the
+  # parser but not calls, so swapping their arguments would rewrite statements.
   defp local_call?(name) do
     name not in @commutative and Macro.classify_atom(name) == :identifier and
-      not AST.special_form?(name)
+      not AST.special_form?(name) and not reserved?(name)
   end
+
+  defp reserved?(name), do: name |> Atom.to_string() |> String.starts_with?("__")
 
   defp swap(_call, name, _args) when name in @commutative, do: []
 
