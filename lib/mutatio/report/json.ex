@@ -1,5 +1,6 @@
 defmodule Mutatio.Report.JSON do
-  @moduledoc "Renders a report as JSON."
+  @moduledoc false
+  # Renders a report as JSON.
 
   alias Mutatio.Report
 

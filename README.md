@@ -19,7 +19,7 @@ older releases use `:cover`.
 ## Usage
 
     defp deps do
-      [{:mutatio, path: "../mutatio", only: [:dev, :test], runtime: false}]
+      [{:mutatio, "~> 0.1", only: [:dev, :test], runtime: false}]
     end
 
     # mix.exs

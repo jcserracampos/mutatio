@@ -1,5 +1,6 @@
 defmodule Mutatio.Generator do
-  @moduledoc "Finds the mutants of an Elixir source file."
+  @moduledoc false
+  # Finds the mutants of an Elixir source file.
 
   alias Mutatio.{AST, Discovery, Mutant, MutantId, Mutation, Mutator, Sampler, Walker}
   alias Mutatio.Mutators

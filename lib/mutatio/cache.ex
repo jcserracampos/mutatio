@@ -1,10 +1,9 @@
 defmodule Mutatio.Cache do
-  @moduledoc """
-  Persistent results of a baseline run. See `docs/cache.md`.
-
-  Only `killed` verdicts are stored and reused. Every other verdict is produced
-  again, because it may decide the gate.
-  """
+  @moduledoc false
+  # Persistent results of a baseline run. See `docs/cache.md`.
+  #
+  # Only `killed` verdicts are stored and reused. Every other verdict is produced
+  # again, because it may decide the gate.
 
   alias __MODULE__
   alias Mutatio.{CoverageMap, Digest, Inventory, Isolation, Mutant, Planner}

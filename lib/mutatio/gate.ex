@@ -1,10 +1,9 @@
 defmodule Mutatio.Gate do
-  @moduledoc """
-  Decides whether a run passes.
-
-  A run only contains the mutants in its scope, so the gate only ever looks at
-  those.
-  """
+  @moduledoc false
+  # Decides whether a run passes.
+  #
+  # A run only contains the mutants in its scope, so the gate only ever looks at
+  # those.
 
   alias __MODULE__
 

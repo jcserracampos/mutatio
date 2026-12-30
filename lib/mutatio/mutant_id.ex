@@ -1,7 +1,6 @@
 defmodule Mutatio.MutantId do
-  @moduledoc """
-  Stable mutant identifiers, independent of line and column numbers.
-  """
+  @moduledoc false
+  # Stable mutant identifiers, independent of line and column numbers.
 
   alias Mutatio.AST
   alias Mutatio.Mutant

@@ -1,7 +1,6 @@
 defmodule Mutatio.Baseline do
-  @moduledoc """
-  Accepted survivors kept in the project repository. See `docs/baseline.md`.
-  """
+  @moduledoc false
+  # Accepted survivors kept in the project repository. See `docs/baseline.md`.
 
   alias __MODULE__
   alias Mutatio.{Fields, Isolation}
