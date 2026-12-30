@@ -1,7 +1,6 @@
 defmodule Mutatio.CoverageMap do
-  @moduledoc """
-  Maps each covered `{module, line}` to the tests that executed it.
-  """
+  @moduledoc false
+  # Maps each covered `{module, line}` to the tests that executed it.
 
   alias __MODULE__
   alias Mutatio.Mutant

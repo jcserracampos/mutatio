@@ -14,6 +14,8 @@ defmodule Mutatio.MixProject do
       elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps(),
       package: package(),
+      source_url: "https://github.com/jcserracampos/mutatio",
+      docs: docs(),
       dialyzer: [plt_add_apps: [:mix, :ex_unit], plt_local_path: "priv/plts"]
     ]
   end
@@ -41,10 +43,25 @@ defmodule Mutatio.MixProject do
     ]
   end
 
+  defp docs do
+    [
+      main: "readme",
+      extras: [
+        "README.md",
+        "docs/SPEC.md",
+        "docs/report.md",
+        "docs/cache.md",
+        "docs/baseline.md",
+        "LICENSE"
+      ]
+    ]
+  end
+
   defp deps do
     [
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
-      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:ex_doc, "~> 0.34", only: :dev, runtime: false}
     ]
   end
 end

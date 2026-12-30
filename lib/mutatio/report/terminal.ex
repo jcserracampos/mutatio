@@ -1,5 +1,6 @@
 defmodule Mutatio.Report.Terminal do
-  @moduledoc "Renders a report as plain text."
+  @moduledoc false
+  # Renders a report as plain text.
 
   alias Mutatio.{Mutant, Report, Verdict}
 
